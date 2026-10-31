@@ -3,7 +3,8 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.5.0</Version>
+    <!-- Single source of truth is manifest.xml; VerifyManifestVersion fails the build on drift. -->
+    <Version>0.5.1</Version>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\Probably Stolen</GameDir>
     <ManagedDir>$(GameDir)\Probably Stolen_Data\Managed</ManagedDir>
@@ -18,4 +19,11 @@
     <Reference Include="Newtonsoft.Json" HintPath="$(ManagedDir)\Newtonsoft.Json.dll" Private="false" />
     <PackageReference Include="CodeKicker.BBCode-NETStandard" Version="5.0.0" />
   </ItemGroup>
+  <Target Name="VerifyManifestVersion" BeforeTargets="PrepareForBuild">
+    <XmlPeek XmlInputPath="$(MSBuildProjectDirectory)\..\..\manifest.xml" Query="/Mod/ModVersion/text()">
+      <Output TaskParameter="Result" ItemName="_ManifestVersion" />
+    </XmlPeek>
+    <Error Condition="'@(_ManifestVersion)' != '$(Version)'"
+           Text="Version drift: manifest.xml ModVersion is '@(_ManifestVersion)' but the csproj Version is '$(Version)'. Bump both before building." />
+  </Target>
 </Project>

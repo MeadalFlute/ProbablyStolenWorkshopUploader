@@ -1,6 +1,6 @@
 # 深空当铺创意工坊上传器
 
-Probably Stolen Workshop Uploader 0.5.0，用于正式版自带的 Mono Mod 加载器。
+Probably Stolen Workshop Uploader 0.5.1，用于正式版自带的 Mono Mod 加载器。
 
 ## 安装与入口
 
@@ -204,8 +204,9 @@ powershell -ExecutionPolicy Bypass -File scripts\Deploy.ps1
 
 默认引用 `E:\SteamLibrary\steamapps\common\Probably Stolen\Probably Stolen_Data\Managed`。
 其他位置用 `-p:GameDir="游戏目录"`。不要打包游戏 DLL 或第三方加载器。
+版本号以 `manifest.xml` 的 `<ModVersion>` 为准；`csproj` 的 `Version` 与之不一致时，构建会在开始前直接报错。
 离线测试使用模拟 Steam 后端，不创建或上传任何真实工坊条目。
-0.1.0 的实际上传已由用户验证；0.5.0 的同步描述、文件颜色标记需另行游戏内验收。
+0.1.0 的实际上传已由用户验证；0.5.x 的同步描述、文件颜色标记需另行游戏内验收。
 编译或离线通过不等于新版本已经通过游戏内验收。
 
 ## 参考

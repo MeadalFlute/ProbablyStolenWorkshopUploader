@@ -21,7 +21,8 @@ namespace ProbablyStolenWorkshopUploader
             UnityEngine.Object.DontDestroyOnLoad(root);
             Host = root.AddComponent<UploaderHost>();
             root.AddComponent<UploaderHotkeys>();
-            Debug.Log("[PS Workshop Uploader] 0.5.0 enabled; open from the Mods panel or F9. F9 also releases uploader windows.");
+            Debug.Log("[PS Workshop Uploader] " + typeof(Plugin).Assembly.GetName().Version.ToString(3) +
+                " enabled; open from the Mods panel or F9. F9 also releases uploader windows.");
         }
         public void OnDisable()
         {

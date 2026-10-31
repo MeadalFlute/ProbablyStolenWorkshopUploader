@@ -3,7 +3,7 @@
   <ID>probablystolen.workshop.uploader</ID>
   <Name>Probably Stolen Workshop Uploader</Name>
   <Author>米德</Author>
-  <ModVersion>0.5.2</ModVersion>
+  <ModVersion>0.5.3</ModVersion>
   <Description>Upload and update local mods through Steam Workshop. Native UI, package preview and local item bindings.</Description>
   <GameVersions />
   <Assemblies>

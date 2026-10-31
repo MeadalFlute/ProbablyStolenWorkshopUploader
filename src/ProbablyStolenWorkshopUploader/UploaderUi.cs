@@ -332,6 +332,18 @@ namespace ProbablyStolenWorkshopUploader
                 Plain(b, T("更新说明", "Change note"), 26);
                 Plain(b, string.IsNullOrWhiteSpace(plan.Metadata.ChangeNote)
                     ? T("（未填写）", "(empty)") : plan.Metadata.ChangeNote, 62);
+                if (plan.Warnings.Count > 0)
+                {
+                    b.AddSeparator();
+                    b.AddHeader(T("上架前检查", "Before uploading"));
+                    Plain(b, T("这些问题不会阻止提交，但游戏可能拒绝加载这个 Mod；建议先修正 manifest.xml。",
+                        "These issues do not block the submission, but the game may refuse to load this mod. Fix manifest.xml first."), 42);
+                    foreach (var warning in plan.Warnings)
+                    {
+                        Plain(b, "· " + warning, 42);
+                        if (b.Last.text != null) b.Last.text.color = new Color(1f, .72f, .2f, 1f);
+                    }
+                }
             }
             b.End();
             b.AddToggle(T("确认将以上内容提交到当前 Steam 账号", "Submit the reviewed content using the current Steam account"), false,

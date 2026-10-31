@@ -957,6 +957,28 @@ var tests = new List<(string, Action)>
         Throws(() => ProjectStore.ReadMod(f.Mod.Directory));
         f.Write("manifest.xml", "<Mod><ID>.hidden</ID><Assemblies><Assembly>Test.dll</Assembly></Assemblies></Mod>");
         Throws(() => ProjectStore.ReadMod(f.Mod.Directory));
+    }),
+    ("manifest problems the game rejects are warned about without blocking the upload", () =>
+    {
+        using var f = new Fixture();
+        f.Write("manifest.xml", "<manifest><ID>" + f.Mod.Id + "</ID>" +
+            "<Assemblies><Assembly>Test.dll</Assembly></Assemblies></manifest>");
+        using (var plan = f.Build())
+        {
+            Check(plan.Warnings.Count == 1 && plan.Warnings[0].Contains("Capabilities"),
+                "Missing <Capabilities> not warned: " + string.Join("; ", plan.Warnings));
+            Check(plan.Files.Any(x => x.Path == "manifest.xml"), "Warning blocked packaging");
+        }
+        f.Write("manifest.xml", "<manifest><ID>" + f.Mod.Id + "</ID></manifest>");
+        using (var plan = f.Build())
+            Check(plan.Warnings.Any(w => w.Contains("Assemblies")), "Missing <Assemblies> not warned");
+        f.Write("manifest.xml", "<manifest><ID>" + f.Mod.Id + "</ID><Assemblies></Assemblies></manifest>");
+        using (var plan = f.Build())
+            Check(plan.Warnings.Any(w => w.Contains("Assemblies")), "Empty <Assemblies> not warned");
+        f.Write("manifest.xml", "<Mod><ID>" + f.Mod.Id + "</ID>" +
+            "<Assemblies><Assembly>Test.dll</Assembly></Assemblies><Capabilities/></Mod>");
+        using (var plan = f.Build())
+            Check(plan.Warnings.Count == 0, "Valid manifest produced warnings: " + string.Join("; ", plan.Warnings));
     })
 };
 var failed = 0;

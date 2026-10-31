@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -140,6 +140,7 @@ namespace ProbablyStolenWorkshopUploader.Core
         internal UploadMetadata Metadata;
         internal BindingState Binding;
         internal List<PackageFile> Files = new List<PackageFile>();
+        internal List<string> Warnings = new List<string>();
         internal string StageRoot, ContentPath, PreviewPath, PreviewHash, ContentHash;
         internal bool FileComparisonKnown;
         internal int RemovedFiles;

@@ -83,6 +83,39 @@ namespace ProbablyStolenWorkshopUploader.Core
             };
         }
 
+        // Advisory only: these are the manifest rules the game's ModLoader.ParseManifestCore enforces
+        // but this uploader deliberately does not, so a package that the game will reject can still be
+        // submitted after the author acknowledges the warning.
+        internal static List<string> ManifestWarnings(string directory)
+        {
+            var warnings = new List<string>();
+            try
+            {
+                var root = ReadXml(Path.Combine(directory, "manifest.xml")).Root;
+                if (root == null) return warnings;
+                var assembliesElement = root.Element("Assemblies");
+                var assemblies = assembliesElement?.Elements("Assembly")
+                    .Select(x => x.Value.Trim().Replace('\\', '/'))
+                    .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                    ?? Array.Empty<string>();
+                if (assembliesElement == null)
+                    warnings.Add(Text.T("缺少 <Assemblies>，游戏会拒绝加载这个 Mod。",
+                        "Missing <Assemblies>; the game will refuse to load this mod."));
+                else if (assemblies.Length == 0)
+                    warnings.Add(Text.T("<Assemblies> 没有列出任何 DLL，游戏会拒绝加载。",
+                        "<Assemblies> lists no DLL; the game will refuse to load it."));
+                foreach (var assembly in assemblies)
+                    if (assembly.Contains("..") || Path.IsPathRooted(assembly) ||
+                        !assembly.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                        warnings.Add(Text.T("程序集路径游戏不接受（只允许相对 .dll）：", "The game rejects this assembly path (relative .dll only): ") + assembly);
+                if (root.Element("Capabilities") == null)
+                    warnings.Add(Text.T("缺少 <Capabilities>（无权限时也应写 <Capabilities/>），游戏会拒绝加载。",
+                        "Missing <Capabilities> (write <Capabilities/> when none are needed); the game will refuse to load it."));
+            }
+            catch (Exception) { }
+            return warnings;
+        }
+
         internal static List<LocalMod> Scan(string root, List<string> errors)
         {
             var found = new List<LocalMod>();

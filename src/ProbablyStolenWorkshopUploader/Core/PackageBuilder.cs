@@ -142,6 +142,7 @@ namespace ProbablyStolenWorkshopUploader.Core
                             throw new IOException(Text.T("排除规则删掉了必需文件：", "Excludes removed a required file: ") + required);
                     var staged = ProjectStore.ReadMod(plan.ContentPath);
                     if (staged.Id != mod.Id) throw new IOException("Staged manifest identity changed.");
+                    plan.Warnings = ProjectStore.ManifestWarnings(plan.ContentPath);
                     plan.ContentHash = Fingerprint(plan.Files);
                     CompareFiles(plan);
                 }

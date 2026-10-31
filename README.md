@@ -2,6 +2,12 @@
 
 Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加载器。
 
+![preview](preview.png)
+
+> **项目状态：已停止维护（2026-10-31）。** 游戏 1.0.0.6 的 Modding Security Update 把 Mod 的
+> 创意工坊写入调用列为 `workshop-publish` 硬性标记并在运行时拦截，本上传器因此无法加载，也无法再
+> 上传或更新条目。源码保留在此仓库，供参考与存档。详见下一节。
+
 ## 兼容性提示（游戏 1.0.0.6 起，2026-10-31）
 
 游戏的“Modding Security Update - 1.0.0.6”禁止 Mod 调用创意工坊写入接口：扫描器会把
@@ -11,8 +17,25 @@ Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加�
 
 已保存的草稿与绑定仍保存在 Mod 目录的 `.ps-workshop-uploader` 内；如果该目录被移动到
 `Mods.disabled`，记录也会一起保留。在游戏开发者给出可行的发布方式之前，请暂停使用本 Mod 上传。
+给开发者的技术说明与请求草案见 [DEVELOPER-REQUEST.zh-CN.md](DEVELOPER-REQUEST.zh-CN.md)。
+
+## 来源与致谢
+
+本项目**参考并改造自** BAKAOLC 的
+[STS2-WorkshopUploaderMod](https://github.com/BAKAOLC/STS2-WorkshopUploaderMod)（研究版本
+`8970c70e215aa0371949303a32655fea9450930c`）。
+
+- 原项目面向《杀戮尖塔 2》，使用 Godot / RitsuLib，采用 AGPL-3.0；
+- 本项目把它的功能与交互设计移植到《深空当铺》的 Unity / IMod / Steamworks.NET 上重新实现并改造，
+  没有包含原项目的代码、Godot 或 RitsuLib 资源；
+- 两边许可各自独立：原项目 AGPL-3.0，本仓库源码采用 MIT（见 [LICENSE](LICENSE)）；
+- 第三方依赖与图标许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [licenses](licenses)。
+
+若使用基于原项目封面的改图，应另行确认该图的使用条件；本项目 MIT 不授予原图权利。
 
 ## 安装与入口
+
+> 以下为 0.5.3 的历史使用说明，仅作存档；游戏 1.0.0.6 起不再适用。
 
 将 `ProbablyStolenWorkshopUploader` 目录放入正式版的 `Mods` 目录。目录内须有
 `manifest.xml`、`ProbablyStolenWorkshopUploader.dll` 和 `CodeKicker.BBCode.dll`。
@@ -222,14 +245,16 @@ powershell -ExecutionPolicy Bypass -File scripts\Deploy.ps1
 0.1.0 的实际上传已由用户验证；0.5.x 的同步描述、文件颜色标记需另行游戏内验收。
 编译或离线通过不等于新版本已经通过游戏内验收。
 
-## 参考
+## 开源与仓库
 
-功能设计参考 BAKAOLC 的
-[STS2-WorkshopUploaderMod](https://github.com/BAKAOLC/STS2-WorkshopUploaderMod)，
-研究版本 `8970c70e215aa0371949303a32655fea9450930c`。
+- `src/` 是 Mod 本体；`tests/` 是三组离线用例（69 + 10 + 10）；`scripts/` 负责打包、部署与图标生成；
+  `docs/` 是随包文档与工坊文案。
+- `bin/`、`obj/`、`out/`、`packages/` 不入库；发布时运行 `scripts/Package.ps1`，把生成的 zip 作为
+  GitHub Releases 附件。
+- 本项目已停止维护：欢迎文档勘误与存档性讨论的 Issue，不再新增上传功能。
 
-该项目使用 AGPL-3.0；本项目独立编写 Unity / IMod / Steamworks.NET 实现，
-没有复制其代码或资源，也不包含 Godot、STS2 或 RitsuLib。
-本项目源码采用 MIT 许可证。游戏及 Steamworks 运行时由用户自己的游戏安装提供。
-适合新建空白 GitHub 仓库并导入本工作区；保留本项目 LICENSE、第三方声明和参考致谢。
-若使用基于原项目封面的改图，应另行确认该图的使用条件；本项目 MIT 不授予原图权利。
+## 许可
+
+本项目源码采用 MIT 许可证（见 [LICENSE](LICENSE)）。游戏、Unity、Steamworks.NET、TMPro、Harmony 与
+Newtonsoft.Json 由用户自己的游戏安装提供，不随仓库或发布包分发；第三方许可见
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

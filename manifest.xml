@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Mod>
+  <ID>probablystolen.workshop.uploader</ID>
+  <Name>Probably Stolen Workshop Uploader</Name>
+  <Author>米德</Author>
+  <ModVersion>0.5.1</ModVersion>
+  <Description>Upload and update local mods through Steam Workshop. Native UI, package preview and local item bindings.</Description>
+  <GameVersions />
+  <Assemblies>
+    <Assembly>ProbablyStolenWorkshopUploader.dll</Assembly>
+    <Assembly>CodeKicker.BBCode.dll</Assembly>
+  </Assemblies>
+  <Capabilities>
+    <Capability>files</Capability>
+    <Capability>process</Capability>
+    <Capability>network</Capability>
+    <Capability>native</Capability>
+  </Capabilities>
+</Mod>

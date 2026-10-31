@@ -1,0 +1,6 @@
+# Keep source text LF in the repository and in the working tree (Windows tools may
+# still hand back CRLF; Git normalizes it so packaging and template exports stay stable).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.zip binary

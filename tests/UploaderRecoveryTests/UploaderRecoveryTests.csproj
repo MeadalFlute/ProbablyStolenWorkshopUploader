@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0414;CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\UploaderUi.Recovery.cs" Link="UploaderUi.Recovery.cs" />
+    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\UploaderHotkeys.cs" Link="UploaderHotkeys.cs" />
+  </ItemGroup>
+</Project>

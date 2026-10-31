@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\UploaderTextInput.cs" Link="UploaderTextInput.cs" />
+    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\Core\BbCodeEditing.cs" Link="Core\BbCodeEditing.cs" />
+    <PackageReference Include="CodeKicker.BBCode-NETStandard" Version="5.0.0" />
+  </ItemGroup>
+</Project>

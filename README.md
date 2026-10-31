@@ -17,6 +17,8 @@ Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加�
 
 已保存的草稿与绑定仍保存在 Mod 目录的 `.ps-workshop-uploader` 内；如果该目录被移动到
 `Mods.disabled`，记录也会一起保留。在游戏开发者给出可行的发布方式之前，请暂停使用本 Mod 上传。
+作者侧仍可用 Valve 官方的 SteamCMD（`workshop_build_item`）在游戏外上传，它不经过游戏进程、不受
+这次的扫描器限制；本 Mod 本身依然无法加载。
 给开发者的技术说明与请求草案见 [DEVELOPER-REQUEST.zh-CN.md](DEVELOPER-REQUEST.zh-CN.md)。
 
 ## 来源与致谢

@@ -928,6 +928,35 @@ var tests = new List<(string, Action)>
         var s = new UploadSession(steam, store); using var p = f.Build();
         Throws(() => s.Start(p));
         Check(!s.Busy && !store.Value.CreationPending && steam.CreateCount == 0, "Offline mutation");
+    }),
+    ("manifest root element name is ignored like the game loader", () =>
+    {
+        using var f = new Fixture();
+        f.Write("manifest.xml", "<?xml version=\"1.0\"?><manifest><ID>wrapped.mod</ID><Name>Wrapped</Name>" +
+            "<Author>A</Author><ModVersion>1.2</ModVersion><Description>D</Description>" +
+            "<Assemblies><Assembly> Test.dll </Assembly></Assemblies></manifest>");
+        var mod = ProjectStore.ReadMod(f.Mod.Directory);
+        Check(mod.Id == "wrapped.mod" && mod.Name == "Wrapped" && mod.Author == "A" && mod.Version == "1.2" &&
+            mod.Description == "D" && mod.Assemblies.SequenceEqual(new[] { "Test.dll" }), "Wrapped manifest misread");
+        var errors = new List<string>();
+        var found = ProjectStore.Scan(f.Root, errors);
+        Check(found.Count == 1 && found[0].Id == "wrapped.mod" && errors.Count == 0, "Wrapped mod missing from scan");
+        // Lower-case <mod> was rejected by the old exact-name check too; the game accepts it.
+        f.Write("manifest.xml", "<mod><ID>lower.mod</ID><Assemblies><Assembly>Test.dll</Assembly></Assemblies></mod>");
+        Check(ProjectStore.ReadMod(f.Mod.Directory).Id == "lower.mod", "Lower-case root rejected");
+    }),
+    ("manifest IDs are trimmed and limited to 64 characters like the game loader", () =>
+    {
+        using var f = new Fixture();
+        var accepted = new string('a', 64);
+        f.Write("manifest.xml", "<manifest><ID>  " + accepted + "  </ID>" +
+            "<Assemblies><Assembly>Test.dll</Assembly></Assemblies></manifest>");
+        Check(ProjectStore.ReadMod(f.Mod.Directory).Id == accepted, "Trimmed 64-character ID rejected");
+        f.Write("manifest.xml", "<Mod><ID>" + new string('b', 65) + "</ID>" +
+            "<Assemblies><Assembly>Test.dll</Assembly></Assemblies></Mod>");
+        Throws(() => ProjectStore.ReadMod(f.Mod.Directory));
+        f.Write("manifest.xml", "<Mod><ID>.hidden</ID><Assemblies><Assembly>Test.dll</Assembly></Assemblies></Mod>");
+        Throws(() => ProjectStore.ReadMod(f.Mod.Directory));
     })
 };
 var failed = 0;
@@ -1007,6 +1036,21 @@ static void Compatibility(string gameDir, string dll, string manifestPath)
     var detected = ((System.Collections.IEnumerable)rt.GetField("Capabilities").GetValue(result)).Cast<string>().ToHashSet();
     Check(detected.SetEquals(declared), "Manifest capabilities differ: " + string.Join(",", detected));
     Console.WriteLine("PASS IMod / native entry / official scanner / exact capabilities");
+
+    var probe = Path.Combine(AppContext.BaseDirectory, "compat-manifest-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(probe);
+    try
+    {
+        File.WriteAllText(Path.Combine(probe, "manifest.xml"),
+            "<?xml version=\"1.0\"?><manifest><ID>probe.mod</ID>" +
+            "<Assemblies><Assembly>Probe.dll</Assembly></Assemblies><Capabilities/></manifest>");
+        File.WriteAllBytes(Path.Combine(probe, "Probe.dll"), new byte[] { 0 });
+        var parseArgs = new object[] { probe, null };
+        Check(game.GetType("ModLoader").GetMethod("ParseManifestForTools").Invoke(null, parseArgs) != null &&
+            string.IsNullOrEmpty((string)parseArgs[1]), "Official loader rejected a <manifest> root: " + parseArgs[1]);
+        Console.WriteLine("PASS official ModLoader accepts a non-<Mod> manifest root");
+    }
+    finally { Directory.Delete(probe, true); }
 
     var actualMod = ProjectStore.ReadMod(Path.Combine(gameDir, "Mods", "ProbablyStolenTools"));
     var oldHash = PackageBuilder.HashFile(Path.Combine(actualMod.Directory, "ProbablyStolenTools.dll"));

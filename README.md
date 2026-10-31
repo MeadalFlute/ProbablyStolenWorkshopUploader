@@ -1,6 +1,6 @@
 # 深空当铺创意工坊上传器
 
-Probably Stolen Workshop Uploader 0.5.1，用于正式版自带的 Mono Mod 加载器。
+Probably Stolen Workshop Uploader 0.5.2，用于正式版自带的 Mono Mod 加载器。
 
 ## 安装与入口
 
@@ -47,6 +47,8 @@ Shift+F9 始终执行重置。紧急关闭会放弃编辑器、标签及模板�
 ## 上传
 
 1. 从列表选择本地 Mod；未启用的 Mod 也可选。也可在设置页输入含有 `manifest.xml` 的其他本地目录。
+   `manifest.xml` 的根元素名不限（`<Mod>`、`<manifest>` 等都按同一规则解析，与游戏加载器一致），
+   但 `<ID>`、`<Assemblies>` 等字段仍需有效。
 2. 编辑标题、Steam BBCode 描述、标签、可见性、封面路径和更新说明。首次默认私密。
    封面旁的浏览按钮打开 Windows 文件选择器，取消不会清空原路径。
 3. 更新已有条目时，在设置页输入工坊数字 ID 并“核验并绑定”。账号作者和游戏 AppID 都必须匹配。

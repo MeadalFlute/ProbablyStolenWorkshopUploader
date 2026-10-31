@@ -42,6 +42,19 @@ namespace ProbablyStolenWorkshopUploader.Core
             return full;
         }
 
+        internal static bool IsValidModId(string id)
+        {
+            if (string.IsNullOrEmpty(id) || id.Length > 64 || id[0] == '.') return false;
+            foreach (var c in id)
+                if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')
+                    && c != '_' && c != '-' && c != '.') return false;
+            return true;
+        }
+
+        // The game's ModLoader.ParseManifestCore reads child elements from the root and never checks
+        // the root element name: <Mod>, <manifest> and any other wrapper load identically. Match that,
+        // or mods wrapped differently cannot be selected for upload. ID rules (trim, 64 chars, charset)
+        // and assembly normalisation follow the same parser.
         internal static LocalMod ReadMod(string directory)
         {
             directory = Path.GetFullPath(directory);
@@ -49,21 +62,24 @@ namespace ProbablyStolenWorkshopUploader.Core
             var path = Path.Combine(directory, "manifest.xml");
             RejectLink(path);
             var root = ReadXml(path).Root;
-            if (root == null || root.Name != "Mod") throw new IOException("Expected <Mod> manifest.");
-            var id = (string)root.Element("ID");
-            if (string.IsNullOrWhiteSpace(id) || id.StartsWith(".") ||
-                id.Any(c => !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9')
-                    && c != '_' && c != '-' && c != '.'))
-                throw new IOException("Invalid manifest ID.");
-            var assemblies = root.Element("Assemblies")?.Elements("Assembly").Select(x => x.Value.Trim()).ToArray()
-                ?? Array.Empty<string>();
+            if (root == null) throw new IOException("manifest.xml has no root element.");
+            var id = ((string)root.Element("ID"))?.Trim();
+            if (!IsValidModId(id)) throw new IOException("Invalid manifest ID.");
+            var assemblies = root.Element("Assemblies")?.Elements("Assembly")
+                .Select(x => x.Value.Trim().Replace('\\', '/'))
+                .Where(x => x.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray() ?? Array.Empty<string>();
             foreach (var assembly in assemblies)
                 if (!File.Exists(Inside(directory, assembly))) throw new IOException("Missing manifest assembly: " + assembly);
             return new LocalMod
             {
-                Directory = directory, Id = id, Name = (string)root.Element("Name") ?? id,
-                Author = (string)root.Element("Author") ?? "", Version = (string)root.Element("ModVersion") ?? "",
-                Description = (string)root.Element("Description") ?? "", Assemblies = assemblies
+                Directory = directory, Id = id,
+                Name = ((string)root.Element("Name"))?.Trim() ?? id,
+                Author = ((string)root.Element("Author"))?.Trim() ?? "",
+                Version = ((string)root.Element("ModVersion"))?.Trim() ?? "",
+                Description = ((string)root.Element("Description"))?.Trim() ?? "",
+                Assemblies = assemblies
             };
         }
 

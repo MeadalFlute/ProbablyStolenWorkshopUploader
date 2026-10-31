@@ -1043,21 +1043,46 @@ static void Compatibility(string gameDir, string dll, string manifestPath)
     var assemblies = manifest.Element("Assemblies").Elements("Assembly")
         .Select(e => Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dll)), e.Value)).ToArray();
     Check(assemblies.All(File.Exists), "Missing packaged dependency");
-    var result = game.GetType("ModScanner").GetMethod("Scan").Invoke(null, new object[] { assemblies, null });
-    var rt = result.GetType();
-    foreach (var field in rt.GetFields(BindingFlags.Public | BindingFlags.Instance))
+    // Scan a staged folder holding only the declared assemblies: the installed mod folder has no
+    // satellite resource DLLs, and scanning bin/ would report them as unlisted payload files.
+    var scanRoot = Path.Combine(AppContext.BaseDirectory, "compat-scan-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(scanRoot);
+    var stagedAssemblies = assemblies.Select(a =>
     {
-        var value = field.GetValue(result);
-        Console.WriteLine("SCAN " + field.Name + ": " + (value is System.Collections.IEnumerable sequence && value is not string
-            ? string.Join(", ", sequence.Cast<object>()) : value));
+        var copy = Path.Combine(scanRoot, Path.GetFileName(a));
+        File.Copy(a, copy, true);
+        return copy;
+    }).ToArray();
+    try
+    {
+        var scanMethod = game.GetType("ModScanner").GetMethod("Scan");
+        var scanArgs = scanMethod.GetParameters().Length == 4
+            ? new object[] { stagedAssemblies, null, scanRoot, true }
+            : new object[] { stagedAssemblies, null };
+        var result = scanMethod.Invoke(null, scanArgs);
+        var rt = result.GetType();
+        foreach (var field in rt.GetFields(BindingFlags.Public | BindingFlags.Instance))
+        {
+            var value = field.GetValue(result);
+            Console.WriteLine("SCAN " + field.Name + ": " + (value is System.Collections.IEnumerable sequence && value is not string
+                ? string.Join(", ", sequence.Cast<object>()) : value));
+        }
+        var hardFlags = (System.Collections.IEnumerable)rt.GetField("HardFlags").GetValue(result);
+        foreach (var flag in hardFlags)
+        {
+            var flagType = flag.GetType();
+            Console.WriteLine("HARDFLAG " + string.Join(" | ", flagType.GetFields(BindingFlags.Public | BindingFlags.Instance)
+                .Select(f => f.Name + "=" + f.GetValue(flag))));
+        }
+        Check(!(bool)rt.GetProperty("Refused").GetValue(result), "Official scanner refused mod");
+        Check(string.IsNullOrEmpty((string)rt.GetField("Error").GetValue(result)), "Scanner error");
+        var declared = manifest.Element("Capabilities").Elements("Capability")
+            .Select(x => x.Value).ToHashSet();
+        var detected = ((System.Collections.IEnumerable)rt.GetField("Capabilities").GetValue(result)).Cast<string>().ToHashSet();
+        Check(detected.SetEquals(declared), "Manifest capabilities differ: " + string.Join(",", detected));
+        Console.WriteLine("PASS IMod / native entry / official scanner / exact capabilities");
     }
-    Check(!(bool)rt.GetProperty("Refused").GetValue(result), "Official scanner refused mod");
-    Check(string.IsNullOrEmpty((string)rt.GetField("Error").GetValue(result)), "Scanner error");
-    var declared = manifest.Element("Capabilities").Elements("Capability")
-        .Select(x => x.Value).ToHashSet();
-    var detected = ((System.Collections.IEnumerable)rt.GetField("Capabilities").GetValue(result)).Cast<string>().ToHashSet();
-    Check(detected.SetEquals(declared), "Manifest capabilities differ: " + string.Join(",", detected));
-    Console.WriteLine("PASS IMod / native entry / official scanner / exact capabilities");
+    finally { Directory.Delete(scanRoot, true); }
 
     var probe = Path.Combine(AppContext.BaseDirectory, "compat-manifest-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(probe);

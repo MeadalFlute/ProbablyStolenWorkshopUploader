@@ -2,6 +2,16 @@
 
 Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加载器。
 
+## 兼容性提示（游戏 1.0.0.6 起，2026-10-31）
+
+游戏的“Modding Security Update - 1.0.0.6”禁止 Mod 调用创意工坊写入接口：扫描器会把
+`CreateItem`、`StartItemUpdate`、`SetItem*`、`SubmitItemUpdate` 记为 `workshop-publish` 硬性标记，
+运行时 `ModSteamGuard` 还会拦截这些调用。本上传器的核心功能正属于被禁止的范围，因此在 1.0.0.6 上
+**无法通过模组扫描**，也没有可声明的权限或兼容写法可以规避。请不要尝试关闭或绕过该安全检查。
+
+已保存的草稿与绑定仍保存在 Mod 目录的 `.ps-workshop-uploader` 内；如果该目录被移动到
+`Mods.disabled`，记录也会一起保留。在游戏开发者给出可行的发布方式之前，请暂停使用本 Mod 上传。
+
 ## 安装与入口
 
 将 `ProbablyStolenWorkshopUploader` 目录放入正式版的 `Mods` 目录。目录内须有

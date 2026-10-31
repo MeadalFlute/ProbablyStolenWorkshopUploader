@@ -2,7 +2,7 @@
 
 Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加载器。
 
-![preview](preview.png)
+![workshop cover](workshop-cover.png)
 
 > **项目状态：已停止维护（2026-10-31）。** 游戏 1.0.0.6 的 Modding Security Update 把 Mod 的
 > 创意工坊写入调用列为 `workshop-publish` 硬性标记并在运行时拦截，本上传器因此无法加载，也无法再
@@ -28,10 +28,10 @@ Probably Stolen Workshop Uploader 0.5.3，用于正式版自带的 Mono Mod 加�
 - 原项目面向《杀戮尖塔 2》，使用 Godot / RitsuLib，采用 AGPL-3.0；
 - 本项目把它的功能与交互设计移植到《深空当铺》的 Unity / IMod / Steamworks.NET 上重新实现并改造，
   没有包含原项目的代码、Godot 或 RitsuLib 资源；
-- 两边许可各自独立：原项目 AGPL-3.0，本仓库源码采用 MIT（见 [LICENSE](LICENSE)）；
+- 两边许可一致：原项目与本仓库源码均采用 AGPL-3.0（见 [LICENSE](LICENSE)）；
 - 第三方依赖与图标许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 与 [licenses](licenses)。
 
-若使用基于原项目封面的改图，应另行确认该图的使用条件；本项目 MIT 不授予原图权利。
+若使用基于原项目封面的改图，应另行确认该图的使用条件；本项目 AGPL-3.0 不授予原图的版权。
 
 ## 安装与入口
 
@@ -255,6 +255,6 @@ powershell -ExecutionPolicy Bypass -File scripts\Deploy.ps1
 
 ## 许可
 
-本项目源码采用 MIT 许可证（见 [LICENSE](LICENSE)）。游戏、Unity、Steamworks.NET、TMPro、Harmony 与
+本项目源码采用 AGPL-3.0 许可证（见 [LICENSE](LICENSE)）。游戏、Unity、Steamworks.NET、TMPro、Harmony 与
 Newtonsoft.Json 由用户自己的游戏安装提供，不随仓库或发布包分发；第三方许可见
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

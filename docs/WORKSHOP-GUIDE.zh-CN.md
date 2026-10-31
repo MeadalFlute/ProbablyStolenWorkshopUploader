@@ -130,7 +130,7 @@ Steamworks 官方文档将工坊条目的综合分 `m_flScore` 定义为
 
 原项目 Git 地址：<https://github.com/BAKAOLC/STS2-WorkshopUploaderMod>。
 本项目为《深空当铺》独立编写 Unity / IMod / Steamworks.NET 实现，没有复制其代码或资源。
-原项目使用 AGPL-3.0，本项目自身源码使用 MIT；各自许可独立保留。
+原项目与本项目源码均使用 AGPL-3.0，各自的版权与署名保留。
 
 同时感谢游戏作者提供原生 Mod/UI 接口、Steamworks.NET、
 CodeKicker.BBCode、Lucide 与 Feather 的贡献者。第三方许可见随包 `THIRD-PARTY-NOTICES.md` 与 `licenses/`。

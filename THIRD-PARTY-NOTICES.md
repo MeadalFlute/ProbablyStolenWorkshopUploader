@@ -43,7 +43,7 @@ BAKAOLC/STS2-WorkshopUploaderMod (AGPL-3.0):
 research commit `8970c70e215aa0371949303a32655fea9450930c`.
 It informed functional design. No source code or resources from it are included
 in this independently authored Unity/IMod implementation.
-The uploader's MIT license does not license any artwork derived from that project.
+The uploader's AGPL-3.0 license does not license any artwork derived from that project.
 
 ## User-Provided Runtimes
 

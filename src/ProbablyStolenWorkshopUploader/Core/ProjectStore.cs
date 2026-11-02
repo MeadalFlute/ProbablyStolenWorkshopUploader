@@ -130,8 +130,28 @@ namespace ProbablyStolenWorkshopUploader.Core
             return found;
         }
 
+#if DESKTOP
+        /// <summary>
+        /// Desktop-only redirect for mods whose folder cannot be written (read-only library,
+        /// sandboxed launch, permissions). The game build never defines DESKTOP.
+        /// </summary>
+        internal static Func<LocalMod, string> RecordRootOverride;
+#endif
+
         private static string Record(LocalMod mod, string name)
         {
+#if DESKTOP
+            var overrideRoot = RecordRootOverride?.Invoke(mod);
+            if (!string.IsNullOrEmpty(overrideRoot))
+            {
+                FsDirectory.CreateDirectory(overrideRoot);
+                CheckAncestors(overrideRoot);
+                var redirected = Path.Combine(overrideRoot, name);
+                if (File.Exists(redirected)) RejectLink(redirected);
+                return redirected;
+            }
+#endif
+
             CheckAncestors(mod.Directory);
             var directory = Path.Combine(mod.Directory, RecordFolder);
             if (FsDirectory.Exists(directory)) RejectLink(directory);

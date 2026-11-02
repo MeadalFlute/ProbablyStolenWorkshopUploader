@@ -151,10 +151,42 @@ namespace ProbablyStolenWorkshopUploader.Core
                     document.Save(stream);
                     stream.Flush(true);
                 }
-                if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
-                else File.Move(temp, path);
+                if (File.Exists(path))
+                {
+                    try
+                    {
+                        File.Replace(temp, path, path + ".bak");
+                    }
+                    catch (IOException)
+                    {
+                        ReplaceFallback(temp, path);
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        ReplaceFallback(temp, path);
+                    }
+                    catch (PlatformNotSupportedException)
+                    {
+                        ReplaceFallback(temp, path);
+                    }
+                }
+                else
+                {
+                    File.Move(temp, path);
+                }
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
+        // FAT/exFAT, antivirus filters and some network shares reject ReplaceFile. Keep a backup and
+        // move the new file into place instead of failing the whole save.
+        private static void ReplaceFallback(string temp, string path)
+        {
+            var backup = path + ".bak";
+            if (File.Exists(backup)) File.Delete(backup);
+            File.Copy(path, backup, true);
+            File.Delete(path);
+            File.Move(temp, path);
         }
 
         public BindingState LoadBinding(LocalMod mod)

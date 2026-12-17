@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ProbablyStolenWorkshopUploader.Studio</AssemblyName>
+    <RootNamespace>ProbablyStolenWorkshopUploader.Studio</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>1.1.6</Version>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <NoWarn>$(NoWarn);CS0649;CS8632</NoWarn>
+    <DefineConstants>$(DefineConstants);DESKTOP</DefineConstants>
+    <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\Probably Stolen</GameDir>
+    <GameManaged>$(GameDir)\Probably Stolen_Data\Managed</GameManaged>
+    <SteamNativePath Condition="'$(SteamNativePath)' == ''">$(GameDir)\Probably Stolen_Data\Plugins\x86_64\steam_api64.dll</SteamNativePath>
+    <PlatformTarget>x64</PlatformTarget>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="com.rlabrecque.steamworks.net">
+      <HintPath>$(GameManaged)\com.rlabrecque.steamworks.net.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Shared, UI-free core (records, packaging, upload session). Same files the retired
+         in-game mod uses; see ../Core and outdate/README.md. -->
+    <Compile Include="..\Core\Models.cs" Link="Core\Models.cs" />
+    <Compile Include="..\Core\ProjectStore.cs" Link="Core\ProjectStore.cs" />
+    <Compile Include="..\Core\PackageBuilder.cs" Link="Core\PackageBuilder.cs" />
+    <Compile Include="..\Core\UploadSession.cs" Link="Core\UploadSession.cs" />
+    <Compile Include="..\Core\TextTemplates.cs" Link="Core\TextTemplates.cs" />
+    <Compile Include="..\Core\ExcludePresets.cs" Link="Core\ExcludePresets.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Start.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(SteamNativePath)" Link="steam_api64.dll" CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <Resource Include="Assets\**\*" />
+  </ItemGroup>
+</Project>

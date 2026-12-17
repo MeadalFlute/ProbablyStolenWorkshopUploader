@@ -1,3 +1,6 @@
+#if TEST_DESKTOP
+using ProbablyStolenWorkshopUploader.Desktop;
+#endif
 using ProbablyStolenWorkshopUploader.Core;
 using System.Xml.Linq;
 using System.Reflection;
@@ -33,6 +36,67 @@ if (args.Length > 0 && args[0] == "--export-templates")
 
 var tests = new List<(string, Action)>
 {
+#if TEST_DESKTOP
+    ("desktop GIF and file selection stage only chosen payload and VDF fields", () =>
+    {
+        using var f = new Fixture();
+        var gif = Convert.FromBase64String("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+        var cover = Path.Combine(f.Root, "cover.GIF");
+        File.WriteAllBytes(cover, gif);
+        f.Write("optional.txt", "skip");
+        var md = f.Metadata;
+        md.Preview = cover; md.Description = "must not leak"; md.ChangeNote = "must not leak";
+        md.Tags = "must not leak"; md.Title = "";
+        var b = f.State; b.ItemId = 42;
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "manifest.xml", "Test.dll" };
+        using var plan = PackageBuilder.Build(f.Mod, md, b, f.Stage, UploadFields.Content | UploadFields.Cover, files);
+        plan.ValidateStaging();
+        Check(plan.Files.Count == 2 && !File.Exists(Path.Combine(plan.ContentPath, "optional.txt")), "Unselected file was staged");
+        Check(Path.GetExtension(plan.PreviewPath) == ".gif" && File.ReadAllBytes(plan.PreviewPath).SequenceEqual(gif), "GIF changed during staging");
+        var vdf = Path.Combine(f.Root, "test.vdf");
+        var text = File.ReadAllText(SteamCmdRunner.WriteVdf(vdf, plan));
+        Check(text.Contains("\"contentfolder\"") && text.Contains("preview.gif") && !text.Contains("must not leak") &&
+            !new[] { "title", "visibility", "description", "tags", "language", "changenote" }.Any(k => text.Contains("\"" + k + "\"")),
+            "VDF included an unchecked field");
+        using var coverOnly = PackageBuilder.Build(f.Mod, md, b, f.Stage, UploadFields.Cover);
+        coverOnly.ValidateStaging();
+        Check(coverOnly.Files.Count == 0 && coverOnly.ContentPath == null, "Cover-only staged a content package");
+        files.Remove("Test.dll");
+        Throws(() => PackageBuilder.Build(f.Mod, md, b, f.Stage, UploadFields.Content, files));
+        Throws(() => PackageBuilder.Build(f.Mod, md, f.State, f.Stage, UploadFields.Content));
+        Throws(() => PackageBuilder.Build(f.Mod, md, f.State, f.Stage, UploadFields.Cover));
+    }),
+#endif
+    ("desktop description baseline survives draft saves and advances only for the submitted language", () =>
+    {
+        using var f = new Fixture();
+        var b = f.State; b.ItemId = 42;
+        var original = f.Metadata; original.Description = "[b]Initial[/b]\r\nNext";
+        original.SetLocalizedText("schinese", "测试", "中文原文");
+        Check(b.SeedLocalDescriptions(original), "Existing item was not seeded");
+        f.Store.SaveBinding(f.Mod, b);
+        var draft = original.Copy();
+        draft.Description = "[b]Initial[/b]\nNext";
+        Check(f.Store.LoadBinding(f.Mod).IsLocalDescriptionUnchanged(draft), "CRLF caused a false change");
+        draft.Description = "Pending edit";
+        f.Store.SaveMetadata(f.Mod, draft);
+        var disk = new ProjectStore();
+        var saved = disk.LoadMetadata(f.Mod);
+        b = disk.LoadBinding(f.Mod);
+        Check(!b.SeedLocalDescriptions(saved) && !b.IsLocalDescriptionUnchanged(saved), "Pending edit was lost after reopening");
+        using var excluded = PackageBuilder.Build(f.Mod, saved, b, f.Stage, UploadFields.Visibility);
+        excluded.RememberPublishedDescription();
+        Check(!excluded.Binding.IsLocalDescriptionUnchanged(saved), "Skipping description advanced the baseline");
+        using var included = PackageBuilder.Build(f.Mod, saved, b, f.Stage, UploadFields.Description);
+        included.RememberPublishedDescription();
+        disk.SaveBinding(f.Mod, included.Binding);
+        b = disk.LoadBinding(f.Mod);
+        Check(b.IsLocalDescriptionUnchanged(saved), "Successful submission failed to advance the baseline");
+        saved.SwitchLanguage("schinese");
+        Check(b.IsLocalDescriptionUnchanged(saved), "English submission changed Chinese baseline");
+        saved.SwitchLanguage("japanese");
+        Check(b.IsLocalDescriptionUnchanged(saved), "Untouched blank language would be sent");
+    }),
     ("remote description fetch requests the selected language and never mutates Steam or drafts", () =>
     {
         using var f = new Fixture();

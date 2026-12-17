@@ -45,6 +45,11 @@ It informed functional design. No source code or resources from it are included
 in this independently authored Unity/IMod implementation.
 The uploader's AGPL-3.0 license does not license any artwork derived from that project.
 
+The Studio STS2 moderation lookup uses Mega Crit's public review protocol and
+compatible upload receipts. Functional references:
+<https://github.com/megacrit/sts2-mod-uploader> and
+<https://github.com/BAKAOLC/STS2-WorkshopUploaderMod/blob/main/Workshop/WorkshopReviewService.cs>.
+
 ## User-Provided Runtimes
 
 Unity, TMPro, Harmony, Newtonsoft.Json and Steamworks.NET are referenced from

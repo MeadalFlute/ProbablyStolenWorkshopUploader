@@ -1,0 +1,280 @@
+<UserControl x:Class="ProbablyStolenWorkshopUploader.Studio.Views.OverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:ProbablyStolenWorkshopUploader.Studio.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="1180" HorizontalAlignment="Stretch">
+            <!-- Hero -->
+            <Border Style="{StaticResource Card}" Padding="0" ClipToBounds="True">
+                <Grid Height="152">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="246" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="{DynamicResource App.Sunken}">
+                        <Grid>
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <ctl:Icon Data="{StaticResource I.image}" Size="26"
+                                          Foreground="{DynamicResource App.TextDisabled}" />
+                                <TextBlock Text="无封面" Margin="0,6,0,0" FontSize="11"
+                                           Foreground="{DynamicResource App.TextTertiary}" HorizontalAlignment="Center" />
+                            </StackPanel>
+                            <ctl:AnimatedImage SourcePath="{Binding CoverFile}" Stretch="Uniform" Margin="8" />
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Margin="20,16,16,16" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Title}"
+                                       TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                            <Border Style="{StaticResource Chip}" Margin="10,2,0,0" Padding="8,2"
+                                    Background="{DynamicResource App.SurfaceActive}">
+                                <TextBlock Text="{Binding VisibilityText}" FontSize="10.5"
+                                           Foreground="{DynamicResource App.TextSecondary}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding ModFolder}" Margin="0,4,0,0" FontSize="11"
+                                   Foreground="{DynamicResource App.TextTertiary}" TextTrimming="CharacterEllipsis" />
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="工坊条目" Style="{StaticResource MetaLabel}" />
+                                <TextBlock Style="{StaticResource MetaValue}">
+                                    <TextBlock.Text>
+                                        <Binding Path="ItemIdText" TargetNullValue="未绑定" FallbackValue="未绑定" />
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Text="上次发布" Style="{StaticResource MetaLabel}" />
+                                <TextBlock Text="{Binding LastUploadText}" Style="{StaticResource MetaValue}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="文件包" Style="{StaticResource MetaLabel}" />
+                                <TextBlock Text="{Binding PackageSummary}" Style="{StaticResource MetaValue}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="3">
+                                <TextBlock Text="编辑语言" Style="{StaticResource MetaLabel}" />
+                                <TextBlock Text="{Binding ActiveLanguageName}" Style="{StaticResource MetaValue}" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="0,16,16,0" VerticalAlignment="Top">
+                        <Button Style="{StaticResource Button.Secondary}" Height="30" Padding="12,0" Click="OnOpenWorkshop">
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.external}" Size="13" />
+                                <TextBlock Text="打开工坊页" Margin="6,0,0,0" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="0,6,0,0"
+                                Click="OnCopyId">
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.copy}" Size="13" />
+                                <TextBlock Text="复制 ID" Margin="6,0,0,0" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="0,6,0,0"
+                                Click="OnBind">
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.link}" Size="13" />
+                                <TextBlock Text="绑定 / 改绑" Margin="6,0,0,0" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                        <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="0,6,0,0"
+                                Click="OnOpenFolder">
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.folderOpen}" Size="13" />
+                                <TextBlock Text="打开文件夹" Margin="6,0,0,0" FontSize="12" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Remote banner -->
+            <Border x:Name="RemoteBanner" Visibility="Collapsed" Margin="0,14,0,0" CornerRadius="10"
+                    Background="{DynamicResource App.WarnSoft}" BorderBrush="{DynamicResource App.Warn}"
+                    BorderThickness="1" Padding="16,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ctl:Icon Grid.Column="0" Data="{StaticResource I.shield}" Size="18"
+                              Foreground="{DynamicResource App.Warn}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Margin="12,0,16,0">
+                        <TextBlock Text="远端描述比本地记录更新" FontWeight="SemiBold" FontSize="12.5"
+                                   Foreground="{DynamicResource App.Warn}" />
+                        <TextBlock Text="有人（可能是在网页上）修改了这个条目的描述。默认不会覆盖它；请先核对差异，或载入远端版本再编辑。"
+                                   Margin="0,3,0,0" FontSize="11.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource App.TextSecondary}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Button.Secondary}" Height="28" Padding="10,0" Content="查看差异"
+                                Click="OnDiffRemote" />
+                        <Button Style="{StaticResource Button.Primary}" Height="28" Padding="10,0" Margin="6,0,0,0"
+                                Content="载入远端" Click="OnLoadRemote" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Two columns -->
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="1*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource Card}" Padding="20,16,20,12">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Style="{StaticResource Button.Ghost}" Height="26" Padding="8,0" Content="全选变动"
+                                        FontSize="11.5" Click="OnSelectChanged" />
+                                <Button Style="{StaticResource Button.Ghost}" Height="26" Padding="8,0" Content="全部取消"
+                                        FontSize="11.5" Margin="4,0,0,0" Click="OnSelectNone" />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="本次将提交" Style="{StaticResource SectionHeader}" />
+                                <TextBlock Text="只勾选真正改动的内容；未勾选的字段不会写入工坊。"
+                                           FontSize="11.5" Foreground="{DynamicResource App.TextTertiary}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+
+                        <ItemsControl ItemsSource="{Binding Changes}" ItemTemplate="{StaticResource ChangeRowTemplate}"
+                                      Margin="0,10,0,0" />
+
+
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,0,0,12">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.shield}" Size="15"
+                                          Foreground="{DynamicResource App.TextSecondary}" />
+                                <TextBlock Text="工坊审核" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding ReviewStatus}" Margin="0,8,0,0" FontWeight="SemiBold"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding ReviewDetail}" Margin="0,4,0,0" FontSize="11.5"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource App.TextSecondary}" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <Button Style="{StaticResource Button.Secondary}" Height="28" Padding="10,0"
+                                        IsEnabled="{Binding CanCheckReview}" Content="查询审核状态" Click="OnCheckReview" />
+                                <Button Style="{StaticResource Button.Ghost}" Height="28" Padding="10,0" Margin="4,0,0,0"
+                                        Content="审核规则" Click="OnReviewPolicy"
+                                        Visibility="{Binding HasSts2Review, Converter={StaticResource BoolToVisibility}}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Padding="18,16">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.wifi}" Size="15"
+                                          Foreground="{DynamicResource App.TextSecondary}" />
+                                <TextBlock Text="远端状态" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding RemoteStatus}" Margin="0,8,0,0" FontSize="12"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource App.TextSecondary}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Style="{StaticResource Button.Secondary}" Height="28" Padding="10,0"
+                                        Content="同步远端" Click="OnSync" />
+                                <Button Style="{StaticResource Button.Ghost}" Height="28" Padding="10,0" Margin="6,0,0,0"
+                                        Content="查看差异" Click="OnDiffRemote" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.package}" Size="15"
+                                          Foreground="{DynamicResource App.TextSecondary}" />
+                                <TextBlock Text="内容包" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding PackageSummary}" Margin="0,8,0,0" FontSize="12"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource App.TextSecondary}" />
+                            <TextBlock Text="{Binding FileSummary}" Margin="0,4,0,0" FontSize="11.5"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource App.TextTertiary}" />
+                            <Button Style="{StaticResource Button.Ghost}" Height="28" Padding="10,0" Margin="0,12,0,0"
+                                    HorizontalAlignment="Left" Content="查看文件" Click="OnGoFiles" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="WarningsCard" Style="{StaticResource Card}" Padding="18,16" Margin="0,12,0,0"
+                            Visibility="Collapsed" Background="{DynamicResource App.WarnSoft}"
+                            BorderBrush="{DynamicResource App.Warn}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.alert}" Size="15"
+                                          Foreground="{DynamicResource App.Warn}" />
+                                <TextBlock Text="上传前请留意" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5"
+                                           Foreground="{DynamicResource App.Warn}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding Warnings}" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap" FontSize="11.5"
+                                                   Margin="0,2" Foreground="{DynamicResource App.TextSecondary}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="AllClearCard" Style="{StaticResource Card}" Padding="18,16" Margin="0,12,0,0">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <ctl:Icon Data="{StaticResource I.check}" Size="15"
+                                          Foreground="{DynamicResource App.Success}" />
+                                <TextBlock Text="扫描通过" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5" />
+                            </StackPanel>
+                            <TextBlock Text="文件包、标题长度、标签与可见性都没有发现问题。"
+                                       Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource App.TextSecondary}" />
+                            <TextBlock Text="发布前还会再核对一次远端，确认要覆盖的字段。"
+                                       Margin="0,4,0,0" FontSize="11.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource App.TextTertiary}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+        <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,10" Margin="0,12,0,0">
+            <DockPanel>
+                <Button Style="{StaticResource Button.Primary}" Height="36" Padding="18,0" DockPanel.Dock="Right"
+                        Click="OnGoPublish">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="检查并发布" />
+                        <ctl:Icon Data="{StaticResource I.arrowRight}" Size="14" Margin="8,0,0,0"
+                                  Foreground="{DynamicResource App.OnAccent}" />
+                    </StackPanel>
+                </Button>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="下一步：核对远端与文件包" FontWeight="SemiBold" FontSize="12.5" />
+                    <TextBlock Text="发布前会再保存一次草稿；只会提交左侧勾选的字段。" FontSize="11"
+                               Foreground="{DynamicResource App.TextTertiary}" Margin="0,2,0,0" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>

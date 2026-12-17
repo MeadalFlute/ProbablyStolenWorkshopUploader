@@ -1,0 +1,44 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Dark theme. Keys are shared with Light.xaml; swap the dictionary at runtime. -->
+    <SolidColorBrush x:Key="App.Bg" Color="#0B0E10" />
+    <SolidColorBrush x:Key="App.BgElevated" Color="#101418" />
+    <SolidColorBrush x:Key="App.Surface" Color="#14191D" />
+    <SolidColorBrush x:Key="App.SurfaceHover" Color="#1A2025" />
+    <SolidColorBrush x:Key="App.SurfaceActive" Color="#1F272C" />
+    <SolidColorBrush x:Key="App.Sunken" Color="#0C1013" />
+    <SolidColorBrush x:Key="App.Border" Color="#222A2F" />
+    <SolidColorBrush x:Key="App.BorderStrong" Color="#303B41" />
+    <SolidColorBrush x:Key="App.Text" Color="#E8EEEC" />
+    <SolidColorBrush x:Key="App.TextSecondary" Color="#98A5A3" />
+    <SolidColorBrush x:Key="App.TextTertiary" Color="#6B7876" />
+    <SolidColorBrush x:Key="App.TextDisabled" Color="#4B5755" />
+    <SolidColorBrush x:Key="App.Accent" Color="#58C2AD" />
+    <SolidColorBrush x:Key="App.AccentHover" Color="#6FD6C0" />
+    <SolidColorBrush x:Key="App.AccentPressed" Color="#45AE9A" />
+    <SolidColorBrush x:Key="App.AccentSoft" Color="#17332E" />
+    <SolidColorBrush x:Key="App.OnAccent" Color="#04211C" />
+    <SolidColorBrush x:Key="App.Warn" Color="#E2AC63" />
+    <SolidColorBrush x:Key="App.WarnSoft" Color="#33260F" />
+    <SolidColorBrush x:Key="App.Danger" Color="#E87870" />
+    <SolidColorBrush x:Key="App.DangerSoft" Color="#3A1E1C" />
+    <SolidColorBrush x:Key="App.Success" Color="#6FD39A" />
+    <SolidColorBrush x:Key="App.SuccessSoft" Color="#16301F" />
+    <SolidColorBrush x:Key="App.Info" Color="#7FAEE8" />
+    <SolidColorBrush x:Key="App.InfoSoft" Color="#1A2739" />
+    <SolidColorBrush x:Key="App.Selection" Color="#24413C" />
+    <SolidColorBrush x:Key="App.Overlay" Color="#B8000000" />
+    <SolidColorBrush x:Key="App.Chrome" Color="#0E1215" />
+    <SolidColorBrush x:Key="App.CodeBg" Color="#0A0D0F" />
+    <SolidColorBrush x:Key="App.HeroStart" Color="#17322D" />
+    <SolidColorBrush x:Key="App.HeroEnd" Color="#10181A" />
+    <SolidColorBrush x:Key="App.PreviewBg" Color="#171A1E" />
+    <SolidColorBrush x:Key="App.PreviewCard" Color="#1B1F24" />
+    <SolidColorBrush x:Key="App.SteamBlue" Color="#66C0F4" />
+    <SolidColorBrush x:Key="App.DiffAdd" Color="#15311F" />
+    <SolidColorBrush x:Key="App.DiffRemove" Color="#3A1B19" />
+    <LinearGradientBrush x:Key="App.HeroBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#17322D" Offset="0" />
+        <GradientStop Color="#10181A" Offset="1" />
+    </LinearGradientBrush>
+</ResourceDictionary>

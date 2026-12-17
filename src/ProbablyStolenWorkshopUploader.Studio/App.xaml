@@ -1,0 +1,26 @@
+<Application x:Class="ProbablyStolenWorkshopUploader.Studio.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:ProbablyStolenWorkshopUploader.Studio.Controls"
+             ShutdownMode="OnMainWindowClose">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme/Dark.xaml" />
+                <ResourceDictionary Source="Theme/Controls.xaml" />
+                <ResourceDictionary Source="Theme/Shared.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <ctl:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+            <ctl:BoolToVisibilityConverter x:Key="InverseBoolToVisibility" Invert="True" />
+            <ctl:NullToVisibilityConverter x:Key="NullToVisibility" />
+            <ctl:NullToVisibilityConverter x:Key="NullToVisibilityInverse" Invert="True" />
+            <ctl:EmptyToVisibilityConverter x:Key="EmptyToVisibility" />
+            <ctl:EmptyToVisibilityConverter x:Key="EmptyToVisibilityInverse" Invert="True" />
+            <ctl:CountToVisibilityConverter x:Key="CountToVisibility" />
+            <ctl:CountToVisibilityConverter x:Key="CountToVisibilityInverse" Invert="True" />
+            <ctl:EqualsConverter x:Key="EqualsConverter" />
+            <ctl:InverseBoolConverter x:Key="InverseBool" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

@@ -6,7 +6,7 @@
 outdate/
   src/ProbablyStolenWorkshopUploader/          游戏内 mod 版（已停止维护）
   src/ProbablyStolenWorkshopUploader.Desktop/  最早的 desktop 原型（被 Studio 取代）
-  builds/                                      历史构建产物，回滚时才用
+  builds/                                      历史构建产物，只留在本机供回滚（已忽略，不入库）
   docs/  packages/  scripts/                   旧版的文档、打包与脚本
   manifest.xml  workshop-cover.png             mod 版自己的清单与封面
 ```
@@ -35,7 +35,7 @@ outdate/
    `DescriptionEditorDraft.cs`、`BbCodeEditing.cs`、`UiPreferences.cs`、`InputScrollPolicy.cs`，
    这些文件只属于旧 mod 版，但测试还在覆盖它们。
 
-3. **回滚**。`builds/` 里留着 1.0.0 / 1.1.0 / 1.1.1 的构建产物。
+3. **回滚**。`builds/` 里留着 1.0.0 / 1.1.0 / 1.1.1 等历史构建产物；这些大文件只在本机保留（`.gitignore` 已排除 `outdate/builds/`），不在 Git 仓库中。
 
 ## 不要做的事
 

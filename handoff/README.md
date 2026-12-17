@@ -85,7 +85,7 @@ src/ProbablyStolenWorkshopUploader.Studio/
   Theme/                           配色与控件模板（全部圆角矩形，无 Ellipse）
 
 outdate/src/                       已退役：游戏内 mod 版 + 旧 desktop 原型
-outdate/builds/                    历史构建产物（1.0.0 / 1.1.0 / 1.1.1 / desktop-* / 探针工具）
+outdate/builds/                    历史构建产物（只在本机保留，已忽略；1.0.0 / 1.1.0 / 1.1.1 / desktop-* / 探针工具）
 ```
 
 ---

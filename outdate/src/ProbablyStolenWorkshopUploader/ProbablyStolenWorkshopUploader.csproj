@@ -11,6 +11,9 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\*.png" />
+    <!-- The UI-free half of Core moved to the repository's src/Core so the standalone app can
+         build without depending on this retired project. Both projects compile the same files. -->
+    <Compile Include="..\..\..\src\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
     <Reference Include="Assembly-CSharp" HintPath="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(ManagedDir)\0Harmony.dll" Private="false" />
     <Reference Include="Steamworks.NET" HintPath="$(ManagedDir)\com.rlabrecque.steamworks.net.dll" Private="false" />

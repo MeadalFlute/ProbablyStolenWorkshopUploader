@@ -4,3 +4,5 @@ out/
 packages/
 *.user
 .vs/
+# Local rollback copies of retired Studio builds; kept on disk, not in Git.
+outdate/builds/

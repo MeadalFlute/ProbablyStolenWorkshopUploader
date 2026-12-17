@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ProbablyStolenWorkshopUploader.Desktop</AssemblyName>
+    <RootNamespace>ProbablyStolenWorkshopUploader.Desktop</RootNamespace>
+    <ApplicationIcon />
+    <Version>0.1.2</Version>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+    <DefineConstants>$(DefineConstants);DESKTOP</DefineConstants>
+    <GameDir Condition="'$(GameDir)' == ''">E:\SteamLibrary\steamapps\common\Probably Stolen</GameDir>
+    <GameManaged>$(GameDir)\Probably Stolen_Data\Managed</GameManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="steam_appid.txt;Start.cmd;Start-dotnet.cmd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="com.rlabrecque.steamworks.net">
+      <HintPath>$(GameManaged)\com.rlabrecque.steamworks.net.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\..\src\Core\Models.cs" Link="Core\Models.cs" />
+    <Compile Include="..\..\..\src\Core\ProjectStore.cs" Link="Core\ProjectStore.cs" />
+    <Compile Include="..\..\..\src\Core\PackageBuilder.cs" Link="Core\PackageBuilder.cs" />
+    <Compile Include="..\..\..\src\Core\UploadSession.cs" Link="Core\UploadSession.cs" />
+  </ItemGroup>
+</Project>

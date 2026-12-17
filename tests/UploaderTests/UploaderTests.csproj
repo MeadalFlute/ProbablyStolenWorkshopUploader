@@ -7,8 +7,27 @@
     <NoWarn>$(NoWarn);CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
+    <!-- Tag catalogues stay with the retired mod (they need Newtonsoft); the tests still cover
+         their parsing, so compile them in from there. -->
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\TagCatalog.cs" Link="Core\TagCatalog.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\CommunityTagCatalog.cs" Link="Core\CommunityTagCatalog.cs" />
+    <!-- Description import/editor helpers are only used by the retired in-game editor, but the
+         tests still exercise them, so compile them in from outdate/ as well. -->
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\DescriptionImport.cs" Link="Core\DescriptionImport.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\DescriptionEditorDraft.cs" Link="Core\DescriptionEditorDraft.cs" />
+    <!-- TextEdit (newline normalisation, caret clamping) lives with the BBCode editor helpers. -->
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\BbCodeEditing.cs" Link="Core\BbCodeEditing.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\UiPreferences.cs" Link="Core\UiPreferences.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\InputScrollPolicy.cs" Link="Core\InputScrollPolicy.cs" />
     <PackageReference Include="CodeKicker.BBCode-NETStandard" Version="5.0.0" />
     <Reference Include="Newtonsoft.Json" HintPath="E:\SteamLibrary\steamapps\common\Probably Stolen\Probably Stolen_Data\Managed\Newtonsoft.Json.dll" />
+  </ItemGroup>
+  <PropertyGroup Condition="Exists('..\..\outdate\src\ProbablyStolenWorkshopUploader.Desktop\SteamCmdRunner.cs')">
+    <DefineConstants>$(DefineConstants);TEST_DESKTOP</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('..\..\outdate\src\ProbablyStolenWorkshopUploader.Desktop\SteamCmdRunner.cs')">
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader.Desktop\SteamCmdRunner.cs" Link="Desktop\SteamCmdRunner.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader.Desktop\AppSettings.cs" Link="Desktop\AppSettings.cs" />
   </ItemGroup>
 </Project>

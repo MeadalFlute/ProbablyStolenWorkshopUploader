@@ -7,8 +7,8 @@
     <NoWarn>$(NoWarn);CS0649</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\UploaderTextInput.cs" Link="UploaderTextInput.cs" />
-    <Compile Include="..\..\src\ProbablyStolenWorkshopUploader\Core\BbCodeEditing.cs" Link="Core\BbCodeEditing.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\UploaderTextInput.cs" Link="UploaderTextInput.cs" />
+    <Compile Include="..\..\outdate\src\ProbablyStolenWorkshopUploader\Core\BbCodeEditing.cs" Link="Core\BbCodeEditing.cs" />
     <PackageReference Include="CodeKicker.BBCode-NETStandard" Version="5.0.0" />
   </ItemGroup>
 </Project>

@@ -1,9 +1,9 @@
 # Handoff · Workshop Studio
 
 交接说明。这里只放「怎么接手这个仓库」需要知道的东西，产品说明在  
-`out/studio-1.1.6/README.md`，旧 mod 版的历史资料在 `outdate/`。
+`out/studio-1.1.7/README.md`，旧 mod 版的历史资料在 `outdate/`。
 
-最后更新：2026-12-17 · 版本 **1.1.6**
+最后更新：2026-12-28 · 版本 **1.1.7**
 
 ---
 
@@ -70,10 +70,13 @@ src/Core/                          共享内核（无界面）
 src/ProbablyStolenWorkshopUploader.Studio/
   App.xaml(.cs)                    启动、命令行开关、单实例保护、崩溃记录
   ShellWindow.xaml(.cs)            外壳：侧栏、游戏切换、页面宿主、关闭流程
+  ShellWindow.Backups.cs           备份管理弹窗（搜索 / 筛选 / 比对 / 恢复 / 清理）
   SelfTest.cs                      --self-test 的全部检查项
   Services/
     StudioSettings.cs              设置读写（含原子替换重试）、多游戏档案
     StudioLog.cs                   日志（多进程安全追加 + 落盘兜底）
+    BackupStore.cs                 备份标记 / 索引 / 去重与分层清理算法
+    UrlLauncher.cs                 浏览器打开（含管理员 Edge 实例规避）
     RecordRedirect.cs              记录目录选址与旧目录迁移
     SingleInstance.cs              命名互斥量，保证只有一个窗口
     SteamService.cs                直接 Steamworks 会话（懒连接、按 AppID 重建）
@@ -98,7 +101,7 @@ STS2 记录格式互通、自检与三套测试、便携版出包。
 **扫描失败先跑这个**（不用开界面，直接看到异常）：
 
 ```bash
-out\studio-1.1.6\ProbablyStolenWorkshopUploader.Studio.exe --scan "E:\…\mods\DiceCore"
+out\studio-1.1.7\ProbablyStolenWorkshopUploader.Studio.exe --scan "E:\…\mods\DiceCore"
 ```
 
 成功打印「N 个文件 · 字节数 · 暂存路径」，失败打印类型 / HResult / 消息 / 调用栈。

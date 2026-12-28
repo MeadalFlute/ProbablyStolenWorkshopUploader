@@ -246,6 +246,10 @@ namespace ProbablyStolenWorkshopUploader.Studio
                     """);
                 Assert(item.Ok && item.ConsumerAppId == 2868840 && item.Creator == 76561198000000000UL &&
                        item.Visibility == 2, "incorrect Workshop details");
+                var hidden = SteamWeb.ParseDetails(2, """
+                    {"response":{"publishedfiledetails":[{"result":9}]}}
+                    """);
+                Assert(!hidden.Ok && hidden.Result == 9, "hidden item result code was lost");
             });
 
             Check("STS2 drafts, manual sync and backups keep both formats independent", () =>
@@ -543,6 +547,16 @@ namespace ProbablyStolenWorkshopUploader.Studio
                 Assert(WorkshopReview.SteamStatus(steam).Detail.Contains("Example"), "Steam ban reason was lost");
                 Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Banned = false }).Status == "审核状态未知",
                     "unbanned was incorrectly interpreted as approval");
+                Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Visibility = 0 }, true).Status == "已公开",
+                    "publicly visible item was not reported as live");
+                Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Visibility = 0 }, false).Status == "审核中",
+                    "public item hidden from anonymous callers was not treated as under review");
+                Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Visibility = 0 }, null).Status == "已设为公开",
+                    "unverified public item claimed a review outcome");
+                Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Visibility = 2 }, false).Status == "未公开（私密）",
+                    "private item was confused with a review hold");
+                Assert(WorkshopReview.SteamStatus(new RemoteItemInfo { Visibility = 1 }, false).Status == "未公开（仅好友）",
+                    "friends-only item was confused with a review hold");
             });
 
             Check("STS2 review follows uploaded receipts and leaves Markdown untouched", () =>
@@ -587,6 +601,144 @@ namespace ProbablyStolenWorkshopUploader.Studio
                     Assert(store.LoadReviewTarget(mod, 456) == null, "an old sidecar was reused for a rebound item");
                 }
                 finally { Directory.Delete(temp, true); }
+            });
+
+            Check("backups are tagged, deduplicated, promotable and tier-cleaned", () =>
+            {
+                // Fixed Monday so the ISO-week thinning is deterministic on any test day.
+                var now = new DateTime(2026, 12, 28, 12, 0, 0, DateTimeKind.Utc);
+                var samples = new List<(string Path, DateTime TimeUtc)>();
+                for (var i = 0; i < 5; i++) samples.Add(("recent-" + i, now.AddHours(-i - 1)));
+                for (var i = 0; i < 3; i++) samples.Add(("week-" + i, now.AddDays(-2 - i)));
+                for (var i = 0; i < 3; i++) samples.Add(("month-" + i, now.AddDays(-10 - i * 3)));
+                for (var i = 0; i < 3; i++) samples.Add(("old-" + i, now.AddDays(-45 - i * 30)));
+                var keep = BackupPolicy.KeepAuto(samples, 40, now);
+                // 5 from the last 24h + 3 daily + 2 distinct weeks among the 10..16d samples + 3 monthly.
+                Assert(keep.Count == 13, "tiered keep count " + keep.Count);
+                Assert(keep.Contains("recent-4") && keep.Contains("week-0") && keep.Contains("month-0") &&
+                       keep.Contains("old-0"), "one representative per period is required");
+                Assert(!keep.Contains("month-1") && keep.Contains("old-2"),
+                    "weekly/monthly thinning did not deduplicate within a period");
+
+                var temp = Path.Combine(Path.GetTempPath(), "pswu-backup-" + Guid.NewGuid().ToString("N"));
+                var mod = new LocalMod { Directory = temp, Id = "BackupTest" };
+                try
+                {
+                    var xml = "<WorkshopUpload><Title>A</Title></WorkshopUpload>";
+                    var first = StudioStore.SnapshotDraft(mod, xml, 40);
+                    Assert(first.Created && BackupIndex.Load(StudioStore.HistoryDirectory(mod))
+                        [Path.GetFileName(first.Path)].Kind == BackupKind.Auto, "auto backup was not tagged");
+                    var same = StudioStore.SnapshotDraft(mod, xml, 40);
+                    Assert(same.Duplicate && !same.Created, "identical content was backed up twice");
+                    var manual = StudioStore.SnapshotDraft(mod, xml, 40, BackupKind.Manual, "发布前");
+                    Assert(manual.Duplicate && manual.Promoted, "named manual backup did not promote the existing snapshot");
+                    var meta = BackupIndex.Load(StudioStore.HistoryDirectory(mod))[Path.GetFileName(manual.Path)];
+                    Assert(meta.Kind == BackupKind.Manual && meta.Label == "发布前", "manual tag/label was not stored");
+                    var second = StudioStore.SnapshotDraft(mod, "<WorkshopUpload><Title>B</Title></WorkshopUpload>", 40);
+                    Assert(second.Created, "changed content was not backed up");
+                    var entries = StudioStore.HistoryEntries(mod);
+                    Assert(entries.Count == 2 && entries.Any(e => e.Label == "发布前"), "backup list lost manual label");
+                }
+                finally { Directory.Delete(temp, true); }
+            });
+
+            Check("STS2 text backups cover all scopes and survive auto cleanup", () =>
+            {
+                var temp = Path.Combine(Path.GetTempPath(), "pswu-textbackup-" + Guid.NewGuid().ToString("N"));
+                var mod = new LocalMod { Directory = temp, Id = "TextBackup" };
+                var store = new Sts2ProjectStore();
+                try
+                {
+                    var sync = store.Snapshot(mod, false, "schinese", false, "[b]本地中文[/b]", 40,
+                        null, BackupKind.Sync, null, "中文标题");
+                    Assert(sync.Created, "sync backup was not created");
+                    var duplicate = store.Snapshot(mod, false, "schinese", false, "[b]本地中文[/b]", 40);
+                    Assert(duplicate.Duplicate && !duplicate.Created, "duplicate text backup was created");
+                    var promoted = store.Snapshot(mod, false, "schinese", false, "[b]本地中文[/b]", 40,
+                        null, BackupKind.Manual, "定稿");
+                    Assert(promoted.Promoted, "manual text backup did not promote existing snapshot");
+                    var english = store.Snapshot(mod, false, "english", false, "English body", 40);
+                    var markdown = store.Snapshot(mod, true, null, true, "# 更新说明", 40);
+                    Assert(english.Created && markdown.Created, "other scopes were not backed up");
+                    var entries = store.AllBackupEntries(mod);
+                    Assert(entries.Count == 3, "expected 3 scope backups, got " + entries.Count);
+                    var zh = entries.First(e => e.Language == "schinese");
+                    Assert(zh.Kind == BackupKind.Manual && zh.Label == "定稿" && zh.Title == "中文标题",
+                        "scope metadata was lost");
+                    Assert(entries.Any(e => e.Markdown && e.Note && e.Format == "Markdown"), "note Markdown backup missing");
+                    Assert(store.CleanupAuto(mod, 40) == 0, "manual backup should never be auto-pruned");
+                    Assert(store.AllBackupEntries(mod).Count == 3, "cleanup removed live backups");
+                }
+                finally { Directory.Delete(temp, true); }
+            });
+
+            Check("browser launch helper rejects non-web URLs and parses Edge commands", () =>
+            {
+                Assert(UrlLauncher.IsWebUrl("https://steamcommunity.com/sharedfiles/filedetails/?id=1"), "https rejected");
+                Assert(!UrlLauncher.IsWebUrl("C:\\Windows\\notepad.exe") && !UrlLauncher.IsWebUrl("javascript:alert(1)"),
+                    "non-web scheme accepted");
+                var edge = UrlLauncher.ParseCommand(
+                    "\"C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe\" --single-argument %1",
+                    "https://example.com");
+                Assert(edge != null && edge.Value.FileName.EndsWith("msedge.exe", StringComparison.OrdinalIgnoreCase) &&
+                       edge.Value.Arguments.Contains("\"https://example.com\""), "Edge command misparsed");
+                Assert(UrlLauncher.NormalizeWebUrl("https://example.com/a\"b c") == "https://example.com/a%22b%20c",
+                    "URL quoting/space characters were not canonicalized before launching");
+                Assert(DiffEngine.Compute("same\ntext", "same\ntext").Count == 2, "identical diff should only have equal rows");
+            });
+
+            Check("an unreadable backup index skips pruning so manual backups survive", () =>
+            {
+                var temp = Path.Combine(Path.GetTempPath(), "pswu-badindex-" + Guid.NewGuid().ToString("N"));
+                var mod = new LocalMod { Directory = temp, Id = "BadIndex" };
+                try
+                {
+                    var manual = StudioStore.SnapshotDraft(mod, "<WorkshopUpload><Title>manual</Title></WorkshopUpload>", 40,
+                        BackupKind.Manual, "重要");
+                    var first = StudioStore.SnapshotDraft(mod, "<WorkshopUpload><Title>auto1</Title></WorkshopUpload>", 40);
+                    var second = StudioStore.SnapshotDraft(mod, "<WorkshopUpload><Title>auto2</Title></WorkshopUpload>", 40);
+                    Assert(manual.Created && first.Created && second.Created, "backup fixtures were not created");
+                    var now = DateTime.UtcNow;
+                    File.SetLastWriteTimeUtc(manual.Path, now.AddDays(-10));
+                    File.SetLastWriteTimeUtc(first.Path, now.AddDays(-8));
+                    File.SetLastWriteTimeUtc(second.Path, now.AddDays(-2));
+                    var index = Path.Combine(StudioStore.HistoryDirectory(mod), "backups.json");
+                    File.WriteAllText(index, "{ this is not json");
+                    Assert(!BackupIndex.TryLoad(StudioStore.HistoryDirectory(mod), out _), "broken index reported readable");
+                    Assert(StudioStore.CleanupAuto(mod, 1) == 0, "cleanup ran with an unreadable index");
+                    Assert(File.Exists(manual.Path) && File.Exists(first.Path) && File.Exists(second.Path),
+                        "an unreadable index let cleanup treat the manual backup as automatic");
+                    Assert(File.ReadAllText(index) == "{ this is not json", "the unreadable index was overwritten");
+                    var blocked = StudioStore.SnapshotDraft(mod, "<WorkshopUpload><Title>new</Title></WorkshopUpload>", 40,
+                        BackupKind.Manual, "新名称");
+                    Assert(blocked.Failed && !File.Exists(blocked.Path), "a manual backup claimed success with an unreadable index");
+                }
+                finally { Directory.Delete(temp, true); }
+
+                var temp2 = Path.Combine(Path.GetTempPath(), "pswu-badindex-text-" + Guid.NewGuid().ToString("N"));
+                var mod2 = new LocalMod { Directory = temp2, Id = "BadIndexText" };
+                var store = new Sts2ProjectStore();
+                try
+                {
+                    var manual = store.Snapshot(mod2, false, "english", false, "manual text", 40,
+                        null, BackupKind.Manual, "重要");
+                    var first = store.Snapshot(mod2, false, "english", false, "auto one", 40);
+                    var second = store.Snapshot(mod2, false, "english", false, "auto two", 40);
+                    Assert(manual.Created && first.Created && second.Created, "text backup fixtures were not created");
+                    var now = DateTime.UtcNow;
+                    File.SetLastWriteTimeUtc(manual.Path, now.AddDays(-10));
+                    File.SetLastWriteTimeUtc(first.Path, now.AddDays(-8));
+                    File.SetLastWriteTimeUtc(second.Path, now.AddDays(-2));
+                    var historyRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(manual.Path)));
+                    File.WriteAllText(Path.Combine(historyRoot, "backups.json"), "{ this is not json");
+                    Assert(store.CleanupAuto(mod2, 1) == 0, "text cleanup ran with an unreadable index");
+                    Assert(File.Exists(manual.Path) && File.Exists(first.Path) && File.Exists(second.Path),
+                        "an unreadable text index let cleanup treat the manual backup as automatic");
+                    var blocked = store.Snapshot(mod2, false, "english", false, "new manual", 40,
+                        null, BackupKind.Manual, "新名称");
+                    Assert(blocked.Failed, "a manual text backup claimed success with an unreadable index");
+                }
+                finally { Directory.Delete(temp2, true); }
             });
         }
 

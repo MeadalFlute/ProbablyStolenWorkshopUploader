@@ -271,7 +271,8 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             {
                 var next = metadata.LocalizedTexts.GetValueOrDefault(pair.Key)?.Description ?? "";
                 if (pair.Value.Description != next)
-                    Snapshot(mod, false, pair.Key, false, pair.Value.Description, historyLimit);
+                    Snapshot(mod, false, pair.Key, false, pair.Value.Description, historyLimit, null,
+                        BackupKind.Auto, null, pair.Value.Title);
             }
             if (before.ChangeNote != metadata.ChangeNote)
                 Snapshot(mod, true, null, false, before.ChangeNote, historyLimit);
@@ -304,13 +305,15 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             // reopening a project that has no Studio draft yet would reseed from the edit.
             if (!File.Exists(WritablePath(mod, DraftFile)))
                 SaveMetadata(mod, LoadMetadata(mod), historyLimit);
-            if (exists) Snapshot(mod, note, language, true, before, Math.Max(1, historyLimit), path);
+            if (exists) Snapshot(mod, note, language, true, before, historyLimit, path);
             WriteText(path, text);
         }
 
-        private string HistoryFolder(LocalMod mod, bool note, string language, bool markdown) =>
+        internal string HistoryFolder(LocalMod mod, bool note, string language, bool markdown) =>
             Path.Combine(writableFolder(mod), "history", markdown ? "markdown" : "bbcode",
                 note ? "change_note" : "description-" + (language ?? "default"));
+
+        private string HistoryRoot(LocalMod mod) => Path.Combine(writableFolder(mod), "history");
 
         internal List<string> TextHistory(LocalMod mod, bool note, string language, bool markdown)
         {
@@ -326,25 +329,251 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             return files;
         }
 
-        internal void Snapshot(LocalMod mod, bool note, string language, bool markdown, string text, int limit,
-            string copyFrom = null)
+        internal static string ReadBackupText(string path) => ReadText(path);
+
+        internal List<BackupEntry> TextHistoryEntries(LocalMod mod, bool note, string language, bool markdown) =>
+            EntriesForScope(mod, note, language, markdown);
+
+        /// <summary>All text backups (BBCode and Markdown, every language and change-note scope).</summary>
+        internal List<BackupEntry> AllBackupEntries(LocalMod mod, bool? markdown = null)
+        {
+            var result = new List<BackupEntry>();
+            var slots = new List<(bool Note, string Language)> { (true, null), (false, null) };
+            foreach (var code in UploadMetadata.Languages) slots.Add((false, code));
+            foreach (var slot in slots)
+            {
+                foreach (var isMarkdown in new[] { false, true })
+                {
+                    if (markdown.HasValue && markdown.Value != isMarkdown) continue;
+                    result.AddRange(EntriesForScope(mod, slot.Note, slot.Language, isMarkdown));
+                }
+            }
+            return result.OrderByDescending(e => e.Time).ToList();
+        }
+
+        private List<BackupEntry> EntriesForScope(LocalMod mod, bool note, string language, bool markdown)
+        {
+            var result = new List<BackupEntry>();
+            var root = HistoryRoot(mod);
+            var dir = HistoryFolder(mod, note, language, markdown);
+            var metas = BackupIndex.Load(root);
+            var scope = ScopeName(note, language);
+            if (Directory.Exists(dir))
+            {
+                foreach (var file in Directory.GetFiles(dir, markdown ? "*.md" : "*.bbcode"))
+                {
+                    var info = new FileInfo(file);
+                    var key = BackupIndex.KeyFor(root, file);
+                    metas.TryGetValue(key, out var meta);
+                    var kind = string.IsNullOrWhiteSpace(meta?.Kind) ? BackupKind.Auto : meta.Kind;
+                    var entry = new BackupEntry
+                    {
+                        Path = file, Key = key, Kind = kind,
+                        Label = string.IsNullOrWhiteSpace(meta?.Label)
+                            ? BackupKind.DefaultLabel(kind, info.LastWriteTime)
+                            : meta.Label,
+                        Time = info.LastWriteTime, Size = info.Length,
+                        Format = markdown ? "Markdown" : "BBCode", Scope = scope,
+                        Note = note, Markdown = markdown, Language = language ?? "", Title = meta?.Title ?? "",
+                        IsCurrentScope = true
+                    };
+                    try { entry.Snippet = BackupPolicy.Snippet(File.ReadAllText(file)); } catch { }
+                    result.Add(entry);
+                }
+            }
+            if (markdown)
+            {
+                var legacy = MarkdownPath(mod, note, language) + ".bak";
+                if (File.Exists(legacy))
+                {
+                    var info = new FileInfo(legacy);
+                    var entry = new BackupEntry
+                    {
+                        Path = legacy, Key = BackupIndex.KeyFor(root, legacy), Kind = BackupKind.Auto,
+                        Label = "旧版 Markdown 备份（.bak）", Time = info.LastWriteTime, Size = info.Length,
+                        Format = "Markdown", Scope = scope, Note = note, Markdown = true,
+                        Language = language ?? "", IsLegacy = true, IsCurrentScope = true
+                    };
+                    try { entry.Snippet = BackupPolicy.Snippet(File.ReadAllText(legacy)); } catch { }
+                    result.Add(entry);
+                }
+            }
+            return result.OrderByDescending(e => e.Time).ToList();
+        }
+
+        private static string ScopeName(bool note, string language) => note
+            ? "更新说明"
+            : "描述 · " + (language == null ? "默认" : UploadMetadata.LanguageName(language));
+
+        internal BackupResult Snapshot(LocalMod mod, bool note, string language, bool markdown, string text, int limit,
+            string copyFrom = null, string kind = BackupKind.Auto, string label = null, string title = null)
+        {
+            if (string.IsNullOrEmpty(text)) return new BackupResult { Message = "没有可备份的内容" };
+            if (kind == BackupKind.Auto && limit <= 0) return new BackupResult { Message = "已关闭自动备份" };
+            try
+            {
+                var root = HistoryRoot(mod);
+                if (!BackupIndex.TryLoad(root, out _))
+                    return new BackupResult
+                    {
+                        Failed = true,
+                        Message = "备份索引无法读取，未创建备份。请先修复或移走 history\\backups.json。"
+                    };
+                var folder = HistoryFolder(mod, note, language, markdown);
+                Directory.CreateDirectory(folder);
+                var ext = markdown ? ".md" : ".bbcode";
+                var files = Directory.GetFiles(folder, "*" + ext).OrderByDescending(Path.GetFileName).ToList();
+                foreach (var file in files)
+                {
+                    // Any identical backup (manual or automatic) means there is nothing new to keep.
+                    if (File.ReadAllText(file) != text) continue;
+                    var key = BackupIndex.KeyFor(root, file);
+                    if (kind == BackupKind.Manual)
+                    {
+                        if (!BackupIndex.TryLoad(root, out var metas))
+                            return new BackupResult { Failed = true, Message = "备份索引无法读取，未创建手动备份。" };
+                        metas.TryGetValue(key, out var existing);
+                        var manualLabel = (label ?? "").Trim();
+                        var promoted = existing == null || existing.Kind != BackupKind.Manual;
+                        metas[key] = new BackupMeta
+                        {
+                            Kind = BackupKind.Manual,
+                            Label = manualLabel.Length == 0
+                                ? BackupKind.DefaultLabel(BackupKind.Manual, new FileInfo(file).LastWriteTime)
+                                : manualLabel,
+                            CreatedUtc = existing?.CreatedUtc ?? DateTime.UtcNow.ToString("O"),
+                            Title = title ?? existing?.Title ?? ""
+                        };
+                        if (!BackupIndex.Set(root, key, metas[key]))
+                            return new BackupResult { Failed = true, Message = "备份索引写入失败，未能标记为手动备份。" };
+                        return new BackupResult
+                        {
+                            Duplicate = true, Promoted = promoted, Path = file,
+                            Message = promoted
+                                ? "内容与已有备份相同，已把它标记为手动备份，不再重复保存"
+                                : "内容与已有手动备份相同，未重复备份"
+                        };
+                    }
+                    return new BackupResult { Duplicate = true, Path = file, Message = "内容与已有备份相同，未重复备份" };
+                }
+                var now = DateTime.Now;
+                var name = now.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture)
+                    + "-" + Guid.NewGuid().ToString("N")[..8] + ext;
+                var path = Path.Combine(folder, name);
+                if (copyFrom != null) File.Copy(copyFrom, path);
+                else WriteText(path, text);
+                var trimmed = (label ?? "").Trim();
+                var saved = BackupIndex.Set(root, BackupIndex.KeyFor(root, path), new BackupMeta
+                {
+                    Kind = kind,
+                    Label = trimmed.Length == 0 ? BackupKind.DefaultLabel(kind, now) : trimmed,
+                    CreatedUtc = DateTime.UtcNow.ToString("O"),
+                    Title = title ?? ""
+                });
+                if (!saved)
+                {
+                    // A file without metadata would later be treated as automatic (and prunable).
+                    try { File.Delete(path); } catch { }
+                    return new BackupResult { Failed = true, Message = "备份索引写入失败，未创建备份。" };
+                }
+                PruneHistoryFolder(root, folder, ext, limit);
+                return new BackupResult { Created = true, Path = path, Message = "已创建备份" };
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("写入文案备份失败：" + e.Message);
+                return new BackupResult { Failed = true, Message = "备份失败：" + e.Message };
+            }
+        }
+
+        /// <summary>Runs the automatic cleanup over every text backup scope; manual backups survive.</summary>
+        internal int CleanupAuto(LocalMod mod, int limit)
+        {
+            if (limit <= 0) return 0;
+            var root = HistoryRoot(mod);
+            if (!Directory.Exists(root)) return 0;
+            if (!BackupIndex.TryLoad(root, out _))
+            {
+                StudioLog.Warn("备份索引无法读取，已跳过自动清理以保护手动备份。");
+                return 0;
+            }
+            var deleted = 0;
+            foreach (var folder in Directory.GetDirectories(root, "*", SearchOption.AllDirectories))
+            {
+                var ext = folder.Contains(Path.Combine("history", "markdown"), StringComparison.OrdinalIgnoreCase) ? ".md" : ".bbcode";
+                try
+                {
+                    if (!BackupIndex.TryLoad(root, out var metas)) return deleted;
+                    var files = Directory.GetFiles(folder, "*" + ext)
+                        .Select(file =>
+                        {
+                            var key = BackupIndex.KeyFor(root, file);
+                            var auto = !metas.TryGetValue(key, out var meta) ||
+                                       string.IsNullOrWhiteSpace(meta.Kind) || meta.Kind != BackupKind.Manual;
+                            return (Path: file, TimeUtc: File.GetLastWriteTimeUtc(file), Auto: auto);
+                        }).ToList();
+                    var removed = BackupPolicy.Prune(files, limit);
+                    if (removed.Count > 0)
+                    {
+                        BackupIndex.RemoveMissing(root, removed.Select(file => BackupIndex.KeyFor(root, file)));
+                        deleted += removed.Count;
+                    }
+                }
+                catch (Exception e)
+                {
+                    StudioLog.Warn("清理旧文案备份失败：" + e.Message);
+                }
+            }
+            return deleted;
+        }
+
+        internal bool DeleteBackup(LocalMod mod, string path)
+        {
+            try
+            {
+                var root = Path.GetFullPath(HistoryRoot(mod));
+                var full = Path.GetFullPath(path);
+                if (!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return false;
+                var name = Path.GetFileName(full);
+                if (name.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) return false;
+                if (!name.EndsWith(".md", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(".bbcode", StringComparison.OrdinalIgnoreCase)) return false;
+                if (File.Exists(full)) File.Delete(full);
+                BackupIndex.Remove(root, BackupIndex.KeyFor(root, full));
+                return true;
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("删除文案备份失败：" + e.Message);
+                return false;
+            }
+        }
+
+        private static void PruneHistoryFolder(string root, string folder, string ext, int limit)
         {
             if (limit <= 0) return;
-            var folder = HistoryFolder(mod, note, language, markdown);
-            Directory.CreateDirectory(folder);
-            var ext = markdown ? ".md" : ".bbcode";
-            var files = Directory.GetFiles(folder, "*" + ext).OrderByDescending(Path.GetFileName).ToList();
-            if (files.Count > 0 && File.ReadAllText(files[0]) == text) return;
-            var name = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture)
-                + "-" + Guid.NewGuid().ToString("N")[..8] + ext;
-            var path = Path.Combine(folder, name);
-            if (copyFrom != null) File.Copy(copyFrom, path);
-            else WriteText(path, text);
-            foreach (var old in files.Skip(limit - 1))
+            try
             {
-                try { File.Delete(old); }
-                catch (IOException e) { StudioLog.Warn("清理旧文案备份失败：" + e.Message); }
-                catch (UnauthorizedAccessException e) { StudioLog.Warn("清理旧文案备份失败：" + e.Message); }
+                if (!BackupIndex.TryLoad(root, out var metas))
+                {
+                    StudioLog.Warn("备份索引无法读取，已跳过自动清理以保护手动备份。");
+                    return;
+                }
+                var files = Directory.GetFiles(folder, "*" + ext)
+                    .Select(file =>
+                    {
+                        var key = BackupIndex.KeyFor(root, file);
+                        var auto = !metas.TryGetValue(key, out var meta) ||
+                                   string.IsNullOrWhiteSpace(meta.Kind) || meta.Kind != BackupKind.Manual;
+                        return (Path: file, TimeUtc: File.GetLastWriteTimeUtc(file), Auto: auto);
+                    }).ToList();
+                var deleted = BackupPolicy.Prune(files, limit);
+                if (deleted.Count > 0)
+                    BackupIndex.RemoveMissing(root, deleted.Select(file => BackupIndex.KeyFor(root, file)));
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("清理旧文案备份失败：" + e.Message);
             }
         }
 

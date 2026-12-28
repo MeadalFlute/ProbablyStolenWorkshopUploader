@@ -31,7 +31,9 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             this.shell = shell;
             this.workspace = workspace;
             DataContext = workspace;
-            workspace.Refreshed += OnRefreshed;
+            // Pages are cached and re-hosted every time the author switches tabs; subscribe on
+            // every Loaded so an async refresh or a restore from another page still updates this view.
+            Loaded += (_, __) => workspace.Refreshed += OnRefreshed;
             Unloaded += (_, __) => workspace.Refreshed -= OnRefreshed;
             Refresh();
         }
@@ -210,8 +212,9 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
 
         private async void OnLoadRemote(object sender, RoutedEventArgs e)
         {
-            if (!await shell.ConfirmAsync("载入远端版本",
-                    "将用远端标题与描述替换当前语言的编辑内容。", "载入远端")) return;
+            if (!await shell.ConfirmAsync("同步远端所有文本",
+                    "将用远端所有语言的标题与描述替换本地草稿；替换前会先备份本地文案。",
+                    "同步远端文本")) return;
             await workspace.LoadRemoteIntoDraftAsync();
             Refresh();
         }

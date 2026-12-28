@@ -18,7 +18,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             if (mod == null || store == null) return;
             var language = workspace.Language;
             var label = note ? "更新说明" : workspace.ActiveLanguageName + "描述";
-            var limit = Math.Max(1, workspace.HistoryLimit);
+            var limit = workspace.HistoryLimit;
             var menu = new ContextMenu { PlacementTarget = button, Placement = PlacementMode.Bottom };
             string BbCode() => note ? workspace.ChangeNote : workspace.Description;
 
@@ -44,18 +44,6 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
                 else workspace.SetDescription(text);
                 refresh();
                 if (await workspace.SaveAsync(true)) shell.Toast("已保存 BBCode", "ok");
-            }
-
-            async Task<string> PickBackup(bool markdown, string slot, string name)
-            {
-                var files = store.TextHistory(mod, note, slot, markdown);
-                if (files.Count == 0)
-                {
-                    await shell.ShowMessageAsync("还没有文案备份", "可以从这个菜单立即备份。");
-                    return null;
-                }
-                var path = await shell.PickHistoryAsync(files, name + "备份", "恢复前会先保留当前文案。");
-                return path == null ? null : File.ReadAllText(path);
             }
 
             void AddMarkdown(string slot, string name)
@@ -97,24 +85,11 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
                     shell.Toast("已保存 Markdown", "ok");
                 });
                 group.Items.Add(new Separator());
-                Add(group.Items, "备份 Markdown", async () =>
-                {
-                    if (!File.Exists(path))
-                    {
-                        await shell.ShowMessageAsync("找不到 Markdown 原稿", path);
-                        return;
-                    }
-                    store.Snapshot(mod, note, slot, true, Read(), limit, path);
-                    shell.Toast("已保留 Markdown 备份", "ok");
-                });
-                Add(group.Items, "恢复 Markdown 备份…", async () =>
-                {
-                    var current = Read();
-                    var result = await PickBackup(true, slot, name);
-                    if (result == null) return;
-                    Save(current, result);
-                    shell.Toast("已恢复 Markdown", "ok");
-                });
+                Add(group.Items, "新建 Markdown 备份…", () =>
+                    shell.ShowBackupManagerAsync(true, openNewBackup: true, note: note, language: slot,
+                        scopeFromMenu: true));
+                Add(group.Items, "备份管理 · Markdown…", () =>
+                    shell.ShowBackupManagerAsync(true));
                 menu.Items.Add(group);
             }
 
@@ -126,17 +101,13 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             }
 
             menu.Items.Add(new Separator());
-            Add(menu.Items, "备份当前 BBCode", () =>
-            {
-                store.Snapshot(mod, note, language, false, BbCode(), limit);
-                shell.Toast("已保留 BBCode 备份", "ok");
-                return Task.CompletedTask;
-            });
-            Add(menu.Items, "恢复 BBCode 备份…", async () =>
-            {
-                var result = await PickBackup(false, language, "BBCode · " + label);
-                if (result != null) await SetBbCode(result);
-            });
+            Add(menu.Items, "新建 BBCode 备份…", () =>
+                shell.ShowBackupManagerAsync(false, openNewBackup: true, note: note,
+                    language: note ? null : language, scopeFromMenu: true));
+            Add(menu.Items, "备份管理 · BBCode…", () =>
+                shell.ShowBackupManagerAsync(false));
+            Add(menu.Items, "备份管理（全部文案）…", () =>
+                shell.ShowBackupManagerAsync());
             menu.IsOpen = true;
         }
     }

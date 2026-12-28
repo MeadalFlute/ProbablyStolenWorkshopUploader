@@ -119,7 +119,7 @@
                     <StackPanel Grid.Column="1" Margin="12,0,16,0">
                         <TextBlock Text="远端描述比本地记录更新" FontWeight="SemiBold" FontSize="12.5"
                                    Foreground="{DynamicResource App.Warn}" />
-                        <TextBlock Text="有人（可能是在网页上）修改了这个条目的描述。默认不会覆盖它；请先核对差异，或载入远端版本再编辑。"
+                        <TextBlock Text="有人（可能是在网页上）修改了这个条目的描述。默认不会覆盖它；请先核对差异，或同步远端所有语言文本（会先备份本地文案）。"
                                    Margin="0,3,0,0" FontSize="11.5" TextWrapping="Wrap"
                                    Foreground="{DynamicResource App.TextSecondary}" />
                     </StackPanel>
@@ -127,7 +127,7 @@
                         <Button Style="{StaticResource Button.Secondary}" Height="28" Padding="10,0" Content="查看差异"
                                 Click="OnDiffRemote" />
                         <Button Style="{StaticResource Button.Primary}" Height="28" Padding="10,0" Margin="6,0,0,0"
-                                Content="载入远端" Click="OnLoadRemote" />
+                                Content="同步远端" Click="OnLoadRemote" />
                     </StackPanel>
                 </Grid>
             </Border>

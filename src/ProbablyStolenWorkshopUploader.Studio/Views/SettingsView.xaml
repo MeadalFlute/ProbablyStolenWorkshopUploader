@@ -284,8 +284,9 @@
                             <ComboBoxItem Content="保留 40 份（推荐）" Tag="40" />
                             <ComboBoxItem Content="保留 80 份" Tag="80" />
                         </ComboBox>
-                        <TextBlock Grid.Column="2" Text="每次保存时若内容有变化就留一份快照。" Margin="12,0,0,0"
-                                   FontSize="11" Foreground="{DynamicResource App.TextTertiary}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Text="自动备份带标记且按时间分层清理；内容相同的备份不会重复保存，手动备份永久保留。"
+                                   Margin="12,0,0,0" FontSize="11" Foreground="{DynamicResource App.TextTertiary}"
+                                   VerticalAlignment="Center" TextWrapping="Wrap" />
                     </Grid>
                     <CheckBox x:Name="AutoFetchSwitch" Style="{StaticResource Switch}" Margin="0,14,0,0"
                               Content="选择 Mod 时自动读取远端状态" />
@@ -301,6 +302,8 @@
                                 Click="OnOpenData" />
                         <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="8,0,0,0"
                                 Content="打开日志" Click="OnOpenLog" />
+                        <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="8,0,0,0"
+                                Content="备份管理" Click="OnOpenBackupManager" />
                         <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="8,0,0,0"
                                 Content="清理暂存目录" Click="OnClearStaging" />
                         <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="12,0" Margin="8,0,0,0"

@@ -53,7 +53,7 @@
                         Click="OnLoadRemote" Visibility="Collapsed">
                     <StackPanel Orientation="Horizontal">
                         <ctl:Icon Data="{StaticResource I.download}" Size="13" />
-                        <TextBlock Text="载入远端" Margin="6,0,0,0" FontSize="12" />
+                        <TextBlock Text="同步远端" Margin="6,0,0,0" FontSize="12" />
                     </StackPanel>
                 </Button>
                 <Button Style="{StaticResource Button.Ghost}" Height="30" Padding="10,0" Click="OnTemplates"
@@ -95,14 +95,14 @@
                 <StackPanel Grid.Column="1" Margin="10,0,12,0">
                     <TextBlock Text="远端描述在本地上次同步后被修改" FontWeight="SemiBold" FontSize="12"
                                Foreground="{DynamicResource App.Danger}" />
-                    <TextBlock Text="当前语言的描述默认不会被提交。请先核对差异，或载入远端版本。" Margin="0,2,0,0"
+                    <TextBlock Text="有差异的语言默认不会被提交。请先核对差异，或同步远端所有语言文本（会先备份本地文案）。" Margin="0,2,0,0"
                                FontSize="11.5" Foreground="{DynamicResource App.TextSecondary}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Style="{StaticResource Button.Secondary}" Height="27" Padding="9,0" Content="查看差异"
                             Click="OnDiffRemote" />
                     <Button Style="{StaticResource Button.Primary}" Height="27" Padding="9,0" Margin="6,0,0,0"
-                            Content="载入远端" Click="OnLoadRemote" />
+                            Content="同步远端" Click="OnLoadRemote" />
                 </StackPanel>
             </Grid>
         </Border>

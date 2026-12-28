@@ -350,6 +350,9 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
                 { UseShellExecute = true });
         }
 
+        private async void OnOpenBackupManager(object sender, RoutedEventArgs e) =>
+            await shell.ShowBackupManagerAsync();
+
         private void OnOpenLog(object sender, RoutedEventArgs e)
         {
             var error = LogLauncher.Open();

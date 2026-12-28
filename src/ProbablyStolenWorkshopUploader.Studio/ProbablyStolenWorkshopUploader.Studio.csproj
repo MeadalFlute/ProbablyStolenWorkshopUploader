@@ -9,7 +9,7 @@
     <AssemblyName>ProbablyStolenWorkshopUploader.Studio</AssemblyName>
     <RootNamespace>ProbablyStolenWorkshopUploader.Studio</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
     <NoWarn>$(NoWarn);CS0649;CS8632</NoWarn>
     <DefineConstants>$(DefineConstants);DESKTOP</DefineConstants>

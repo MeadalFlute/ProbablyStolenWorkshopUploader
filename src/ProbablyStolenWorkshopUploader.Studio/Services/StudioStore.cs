@@ -121,25 +121,90 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
         internal static string HistoryDirectory(LocalMod mod) =>
             Path.Combine(RecordRedirect.RecordDirectory(mod), "history");
 
-        /// <summary>Stores a copy of upload.xml when its content differs from the newest snapshot.</summary>
-        internal static void SnapshotDraft(LocalMod mod, string xml, int limit)
+        /// <summary>
+        /// Stores a copy of upload.xml unless identical content already exists among the backups.
+        /// Automatic saves are tagged as such; manual backups keep the user-given name.
+        /// </summary>
+        internal static BackupResult SnapshotDraft(LocalMod mod, string xml, int limit,
+            string kind = BackupKind.Auto, string label = null)
         {
-            if (limit <= 0 || string.IsNullOrEmpty(xml)) return;
+            if (string.IsNullOrEmpty(xml)) return new BackupResult { Message = "没有可备份的内容" };
+            if (kind == BackupKind.Auto && limit <= 0) return new BackupResult { Message = "已关闭自动备份" };
             try
             {
                 var directory = HistoryDirectory(mod);
                 Directory.CreateDirectory(directory);
+                if (!BackupIndex.TryLoad(directory, out _))
+                    return new BackupResult
+                    {
+                        Failed = true,
+                        Message = "备份索引无法读取，未创建备份。请先修复或移走 history\\backups.json。"
+                    };
                 var hash = Hash(xml);
-                var newest = Directory.GetFiles(directory, "upload-*.xml")
-                    .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-                if (newest != null && Hash(File.ReadAllText(newest)) == hash) return;
-                var name = "upload-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".xml";
-                File.WriteAllText(Path.Combine(directory, name), xml, new UTF8Encoding(false));
+                var existing = Directory.GetFiles(directory, "upload-*.xml")
+                    .OrderByDescending(File.GetLastWriteTimeUtc).ToList();
+                foreach (var file in existing)
+                {
+                    if (Hash(File.ReadAllText(file)) != hash) continue;
+                    // Same content is already kept: never pile up identical snapshots. A manual
+                    // request promotes the existing auto backup instead, so it survives cleanup
+                    // and carries the user's chosen name.
+                    if (kind == BackupKind.Manual)
+                    {
+                        var existingName = Path.GetFileName(file);
+                        if (!BackupIndex.TryLoad(directory, out var metas))
+                            return new BackupResult { Failed = true, Message = "备份索引无法读取，未创建手动备份。" };
+                        metas.TryGetValue(existingName, out var current);
+                        var promoted = current == null || current.Kind != BackupKind.Manual;
+                        var manualLabel = (label ?? "").Trim();
+                        var meta = new BackupMeta
+                        {
+                            Kind = BackupKind.Manual,
+                            Label = manualLabel.Length == 0
+                                ? BackupKind.DefaultLabel(BackupKind.Manual, new FileInfo(file).LastWriteTime)
+                                : manualLabel,
+                            CreatedUtc = current?.CreatedUtc ?? DateTime.UtcNow.ToString("O")
+                        };
+                        if (!BackupIndex.Set(directory, existingName, meta))
+                            return new BackupResult { Failed = true, Message = "备份索引写入失败，未能标记为手动备份。" };
+                        return new BackupResult
+                        {
+                            Duplicate = true, Promoted = promoted, Path = file,
+                            Message = promoted
+                                ? "内容与已有备份相同，已把它标记为手动备份，不再重复保存"
+                                : "内容与已有手动备份相同，未重复备份"
+                        };
+                    }
+                    return new BackupResult
+                    {
+                        Duplicate = true, Path = file,
+                        Message = "内容与已有备份相同，未重复备份"
+                    };
+                }
+                var now = DateTime.Now;
+                var name = "upload-" + now.ToString("yyyyMMdd-HHmmss-fff") + ".xml";
+                var path = Path.Combine(directory, name);
+                File.WriteAllText(path, xml, new UTF8Encoding(false));
+                var trimmed = (label ?? "").Trim();
+                var saved = BackupIndex.Set(directory, name, new BackupMeta
+                {
+                    Kind = kind,
+                    Label = trimmed.Length == 0 ? BackupKind.DefaultLabel(kind, now) : trimmed,
+                    CreatedUtc = DateTime.UtcNow.ToString("O")
+                });
+                if (!saved)
+                {
+                    // A file without metadata would later be treated as automatic (and prunable).
+                    try { File.Delete(path); } catch { }
+                    return new BackupResult { Failed = true, Message = "备份索引写入失败，未创建备份。" };
+                }
                 Prune(directory, limit);
+                return new BackupResult { Created = true, Path = path, Message = "已创建备份" };
             }
             catch (Exception e)
             {
                 StudioLog.Warn("写入历史快照失败：" + e.Message);
+                return new BackupResult { Failed = true, Message = "备份失败：" + e.Message };
             }
         }
 
@@ -158,13 +223,98 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             }
         }
 
+        internal static List<BackupEntry> HistoryEntries(LocalMod mod)
+        {
+            var list = new List<BackupEntry>();
+            try
+            {
+                var directory = HistoryDirectory(mod);
+                if (!Directory.Exists(directory)) return list;
+                var metas = BackupIndex.Load(directory);
+                foreach (var file in Directory.GetFiles(directory, "upload-*.xml"))
+                {
+                    var info = new FileInfo(file);
+                    metas.TryGetValue(info.Name, out var meta);
+                    var kind = string.IsNullOrWhiteSpace(meta?.Kind) ? BackupKind.Auto : meta.Kind;
+                    var label = string.IsNullOrWhiteSpace(meta?.Label)
+                        ? BackupKind.DefaultLabel(kind, info.LastWriteTime)
+                        : meta.Label;
+                    var entry = new BackupEntry
+                    {
+                        Path = file, Key = info.Name, Kind = kind, Label = label,
+                        Time = info.LastWriteTime, Size = info.Length, Format = "XML",
+                        Scope = "草稿", Title = meta?.Title ?? "", IsCurrentScope = true
+                    };
+                    try { entry.Snippet = BackupPolicy.Snippet(File.ReadAllText(file)); } catch { }
+                    list.Add(entry);
+                }
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("读取历史快照失败：" + e.Message);
+            }
+            return list.OrderByDescending(e => e.Time).ToList();
+        }
+
+        internal static string ReadBackupText(string path)
+        {
+            try { return File.Exists(path) ? File.ReadAllText(path) : ""; }
+            catch { return ""; }
+        }
+
+        internal static bool DeleteBackup(LocalMod mod, string path)
+        {
+            try
+            {
+                var directory = Path.GetFullPath(HistoryDirectory(mod));
+                var full = Path.GetFullPath(path);
+                if (!string.Equals(Path.GetDirectoryName(full), directory, StringComparison.OrdinalIgnoreCase)) return false;
+                if (!Path.GetFileName(full).StartsWith("upload-", StringComparison.OrdinalIgnoreCase) ||
+                    !full.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)) return false;
+                if (File.Exists(full)) File.Delete(full);
+                BackupIndex.Remove(directory, Path.GetFileName(full));
+                return true;
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("删除备份失败：" + e.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Runs the automatic cleanup; returns the number of auto backups deleted.</summary>
+        internal static int CleanupAuto(LocalMod mod, int limit)
+        {
+            if (limit <= 0) return 0;
+            var directory = HistoryDirectory(mod);
+            if (!Directory.Exists(directory)) return 0;
+            var before = HistoryFiles(mod).Count;
+            Prune(directory, limit);
+            return Math.Max(0, before - HistoryFiles(mod).Count);
+        }
+
         private static void Prune(string directory, int limit)
         {
-            var files = Directory.GetFiles(directory, "upload-*.xml")
-                .OrderByDescending(File.GetLastWriteTimeUtc).Skip(limit).ToList();
-            foreach (var file in files)
+            if (limit <= 0) return;
+            try
             {
-                try { File.Delete(file); } catch { }
+                if (!BackupIndex.TryLoad(directory, out var metas))
+                {
+                    StudioLog.Warn("备份索引无法读取，已跳过自动清理以保护手动备份。");
+                    return;
+                }
+                var files = Directory.GetFiles(directory, "upload-*.xml")
+                    .Select(file => (Path: file, TimeUtc: File.GetLastWriteTimeUtc(file),
+                        Auto: !metas.TryGetValue(Path.GetFileName(file), out var meta) ||
+                              string.IsNullOrWhiteSpace(meta.Kind) || meta.Kind != BackupKind.Manual))
+                    .ToList();
+                var deleted = BackupPolicy.Prune(files, limit);
+                if (deleted.Count == 0) return;
+                BackupIndex.RemoveMissing(directory, deleted.Select(Path.GetFileName));
+            }
+            catch (Exception e)
+            {
+                StudioLog.Warn("清理历史快照失败：" + e.Message);
             }
         }
 

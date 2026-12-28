@@ -467,14 +467,8 @@ namespace ProbablyStolenWorkshopUploader.Studio.BbCode
 
             private void OnNavigate(object sender, RequestNavigateEventArgs e)
             {
-                try
-                {
-                    Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-                }
-                catch
-                {
-                    // Opening a browser is best-effort.
-                }
+                var error = Services.UrlLauncher.Open(e.Uri.AbsoluteUri);
+                if (error.Length > 0) Services.StudioLog.Warn("打开链接失败：" + error);
                 e.Handled = true;
             }
 

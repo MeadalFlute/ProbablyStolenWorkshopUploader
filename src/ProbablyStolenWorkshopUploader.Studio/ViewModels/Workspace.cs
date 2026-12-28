@@ -114,6 +114,17 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
         internal string Summary = "";
     }
 
+    internal sealed class RemoteSyncResult
+    {
+        internal bool Ok;
+        internal string Message = "";
+        internal int Fetched;
+        internal int Changed;
+        internal int SkippedFallback;
+        internal List<string> ChangedLanguages = new List<string>();
+        internal List<string> FallbackLanguages = new List<string>();
+    }
+
     internal sealed class PublishResult
     {
         internal bool Success;
@@ -144,6 +155,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
         private readonly Dictionary<string, bool> selectionOverrides = new Dictionary<string, bool>(StringComparer.Ordinal);
         private readonly HashSet<string> remoteNewerLanguages = new HashSet<string>(StringComparer.Ordinal);
         private readonly Dictionary<string, RemoteItemInfo> freshRemote = new Dictionary<string, RemoteItemInfo>(StringComparer.Ordinal);
+        private readonly HashSet<string> fallbackRemoteLanguages = new HashSet<string>(StringComparer.Ordinal);
         private int editVersion;
         private bool buildingPlan;
         private bool loading;
@@ -303,6 +315,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
                 selectionOverrides.Clear();
                 remoteNewerLanguages.Clear();
                 freshRemote.Clear();
+                fallbackRemoteLanguages.Clear();
                 RemoteVerified = false;
                 planDirty = true;
                 DisposePlan();
@@ -462,12 +475,32 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
             if (live == null)
             {
                 var web = await SteamWeb.FetchAsync(id, settings.Proxy, token);
-                if (!web.Ok) return new("审核查询失败", "Steam · " + web.Error);
-                live = web;
+                token.ThrowIfCancellationRequested();
+                if (!web.Ok)
+                {
+                    if (web.Result == 9)
+                        return new("尚未公开", "Steam 工坊 · 公开接口暂时查不到该条目，可能仍在审核中，或条目已设为私密/仅好友可见。可稍后再查。");
+                    return new("审核查询失败", "Steam · " + web.Error);
+                }
+                if (web.ConsumerAppId != app)
+                    return new("审核查询失败", "工坊条目与当前游戏档案不匹配。");
+                return WorkshopReview.SteamStatus(web, true);
             }
             if (live.Id != id || live.ConsumerAppId != app)
                 return new("审核查询失败", "工坊条目与当前游戏档案不匹配。");
-            return WorkshopReview.SteamStatus(live);
+            // A banned/private/friends-only item is already decided by the owner-side data alone.
+            if (live.Banned == true || live.AcceptedForUse == true || live.Visibility != 0)
+                return WorkshopReview.SteamStatus(live, null);
+
+            // Visibility=Public on the owner side. Ask the anonymous Web API whether it is really live:
+            // a public item that anonymous callers cannot see is normally waiting for Steam's review.
+            bool? publiclyVisible = null;
+            var publicInfo = await SteamWeb.FetchAsync(id, settings.Proxy, token);
+            token.ThrowIfCancellationRequested();
+            if (publicInfo.Ok) publiclyVisible = true;
+            else if (publicInfo.Result == 9) publiclyVisible = false;
+            else StudioLog.Warn("无法核对条目 " + id + " 的公开可见性：" + publicInfo.Error);
+            return WorkshopReview.SteamStatus(live, publiclyVisible);
         }
 
         private static string FormatLocal(string utc)
@@ -530,7 +563,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
             PullDraftToProperties();
             RecomputeChanges();
             UpdateSaveStatus("已切换语言", "muted");
-            RemoteVerified = freshRemote.ContainsKey(code);
+            RemoteVerified = freshRemote.ContainsKey(code) || fallbackRemoteLanguages.Contains(code);
             _ = SaveStudioAsync();
             Refreshed?.Invoke();
         }
@@ -695,12 +728,33 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
                         (string)item.Element("Description") ?? "");
                 }
                 restored.RememberLanguage();
+                var currentXml = CurrentDraftText();
+                if (!string.IsNullOrEmpty(currentXml))
+                {
+                    var before = StudioStore.SnapshotDraft(Mod, currentXml, settings.HistoryLimit, BackupKind.Auto, "恢复前自动备份");
+                    if (before.Failed)
+                    {
+                        Notice?.Invoke("恢复已取消：恢复前自动备份失败（" + before.Message + "）。", "error");
+                        return false;
+                    }
+                }
+                var previousDraft = Draft;
                 Draft = restored;
                 Studio.ActiveLanguage = restored.Language;
                 selectionOverrides.Clear();
                 PullDraftToProperties();
                 MarkEdited();
-                await SaveAsync(true).ConfigureAwait(true);
+                if (!await SaveAsync(true).ConfigureAwait(true))
+                {
+                    // Keep the editor and the saved draft in step when the write failed.
+                    Draft = previousDraft;
+                    Studio.ActiveLanguage = previousDraft.Language;
+                    PullDraftToProperties();
+                    MarkEdited();
+                    RecomputeChanges();
+                    RefreshLanguageList();
+                    return false;
+                }
                 RecomputeChanges();
                 RefreshLanguageList();
                 StudioStore.Save(Mod, Studio);
@@ -714,6 +768,153 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
                 Notice?.Invoke("恢复失败：" + e.Message, "error");
                 return false;
             }
+        }
+
+        internal List<BackupEntry> BackupEntries() =>
+            Mod == null ? new List<BackupEntry>() : StudioStore.HistoryEntries(Mod);
+
+        internal string BackupText(string path) => StudioStore.ReadBackupText(path);
+
+        internal string CurrentDraftText()
+        {
+            if (Mod == null) return "";
+            try
+            {
+                var path = Path.Combine(RecordRedirect.RecordDirectory(Mod), "upload.xml");
+                return File.Exists(path) ? File.ReadAllText(path) : "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        internal BackupResult CreateManualBackup(string label)
+        {
+            if (Mod == null) return new BackupResult { Message = "没有打开的 Mod" };
+            var xml = CurrentDraftText();
+            if (string.IsNullOrEmpty(xml)) return new BackupResult { Message = "还没有可备份的草稿" };
+            var result = StudioStore.SnapshotDraft(Mod, xml, settings.HistoryLimit, BackupKind.Manual, label);
+            if (result.Created)
+                Notice?.Invoke("已创建备份" + (string.IsNullOrWhiteSpace(label) ? "" : "：" + label.Trim()), "ok");
+            else if (result.Duplicate) Notice?.Invoke(result.Message, "info");
+            else if (!string.IsNullOrEmpty(result.Message)) Notice?.Invoke(result.Message, "error");
+            return result;
+        }
+
+        internal bool DeleteBackup(string path)
+        {
+            if (Mod == null) return false;
+            return StudioStore.DeleteBackup(Mod, path);
+        }
+
+        /// <summary>Current text for the same scope as a selected backup, for side-by-side comparison.</summary>
+        internal string CurrentTextForBackup(BackupEntry entry)
+        {
+            if (Mod == null || entry == null) return "";
+            if (store is Sts2ProjectStore sts2)
+            {
+                if (entry.Markdown)
+                    return Sts2ProjectStore.ReadMarkdown(Mod, entry.Note,
+                        string.IsNullOrEmpty(entry.Language) ? null : entry.Language);
+                if (entry.Note) return Draft?.ChangeNote ?? "";
+                var description = string.IsNullOrEmpty(entry.Language)
+                    ? Draft?.Description ?? ""
+                    : LocalText(entry.Language).Description;
+                if (string.IsNullOrEmpty(entry.Title)) return description;
+                // Text backups also carry the title they were taken with; show it in the diff,
+                // otherwise a title-only difference would preview as "两侧内容完全一致" while
+                // restoring would still change the title.
+                var title = string.IsNullOrEmpty(entry.Language)
+                    ? Draft?.Title ?? ""
+                    : LocalText(entry.Language).Title;
+                return "标题：" + title + "\n" + description;
+            }
+            return CurrentDraftText();
+        }
+
+        internal string ReadBackupTextFor(BackupEntry entry)
+        {
+            if (entry == null) return "";
+            var text = StudioStore.ReadBackupText(entry.Path);
+            if (store is Sts2ProjectStore && !entry.Markdown && !entry.Note && !string.IsNullOrEmpty(entry.Title))
+                return "标题：" + entry.Title + "\n" + text;
+            return text;
+        }
+
+        internal async Task<bool> RestoreTextBackupAsync(BackupEntry entry)
+        {
+            if (Mod == null || entry == null || store is not Sts2ProjectStore sts2) return false;
+            // Unlike the preview reader, a restore must never turn an unreadable backup into "".
+            string text;
+            try
+            {
+                if (!File.Exists(entry.Path)) throw new FileNotFoundException("备份文件已不存在", entry.Path);
+                text = File.ReadAllText(entry.Path);
+            }
+            catch (Exception e)
+            {
+                Notice?.Invoke("恢复失败：无法读取所选备份（" + e.Message + "）。当前文案未改变。", "error");
+                StudioLog.Warn("恢复文案备份失败：无法读取 " + entry.Path + "：" + e.Message);
+                return false;
+            }
+            if (entry.Markdown)
+            {
+                var language = string.IsNullOrEmpty(entry.Language) ? null : entry.Language;
+                var current = Sts2ProjectStore.ReadMarkdown(Mod, entry.Note, language);
+                if (current == text) return true;
+                if (!await SaveAsync(true).ConfigureAwait(true)) return false;
+                sts2.SaveMarkdown(Mod, entry.Note, language, current, text, settings.HistoryLimit);
+                Refreshed?.Invoke();
+                return true;
+            }
+            if (!await SaveAsync(true).ConfigureAwait(true)) return false;
+            // 0 ("不保留") disables automatic backups; the snapshot helpers create manual/sync
+            // backups anyway and just skip pruning in that mode.
+            var limit = settings.HistoryLimit;
+            if (entry.Note)
+            {
+                var current = Draft?.ChangeNote ?? "";
+                if (current == text) return true;
+                var before = sts2.Snapshot(Mod, true, null, false, current, limit, null, BackupKind.Auto, "恢复前自动备份");
+                if (before.Failed)
+                {
+                    Notice?.Invoke("恢复已取消：恢复前自动备份失败（" + before.Message + "）。", "error");
+                    return false;
+                }
+                SetChangeNote(text);
+            }
+            else
+            {
+                var code = entry.Language;
+                if (string.IsNullOrEmpty(code) || !UploadMetadata.Languages.Contains(code)) return false;
+                SetLanguage(code);
+                var current = LocalText(code).Description;
+                var titleDiffers = !string.IsNullOrEmpty(entry.Title) && !TextEquals(entry.Title, LocalText(code).Title);
+                if (current == text && !titleDiffers) return true;
+                var before = sts2.Snapshot(Mod, false, code, false, current, limit, null, BackupKind.Auto,
+                    "恢复前自动备份", LocalText(code).Title);
+                if (before.Failed)
+                {
+                    Notice?.Invoke("恢复已取消：恢复前自动备份失败（" + before.Message + "）。", "error");
+                    return false;
+                }
+                SetDescription(text);
+                // A sync backup also stores the title that was replaced; restore it when present so
+                // a locally authored title is not lost after syncing the remote one.
+                if (!string.IsNullOrEmpty(entry.Title)) SetTitle(entry.Title);
+            }
+            var saved = await SaveAsync(true).ConfigureAwait(true);
+            Refreshed?.Invoke();
+            return saved;
+        }
+
+        internal int CleanupAutoBackups()
+        {
+            if (Mod == null) return 0;
+            return store is Sts2ProjectStore sts2
+                ? sts2.CleanupAuto(Mod, settings.HistoryLimit)
+                : StudioStore.CleanupAuto(Mod, settings.HistoryLimit);
         }
 
         // ------------------------------------------------------------- cover
@@ -1279,68 +1480,219 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
         }
 
         // ------------------------------------------------------------- remote
-        internal async Task RefreshRemoteAsync(bool silent)
+        private (string Title, string Description) LocalText(string language)
         {
-            if (!IsBound) return;
+            if (Draft == null) return ("", "");
+            if (language == Draft.Language || string.IsNullOrEmpty(language))
+                return (Draft.Title ?? "", Draft.Description ?? "");
+            return Draft.LocalizedTexts.TryGetValue(language, out var text)
+                ? (text.Title ?? "", text.Description ?? "")
+                : ("", "");
+        }
+
+        internal string LocalizedDescription(string language) => LocalText(language).Description;
+
+        internal string LocalizedTitle(string language) => LocalText(language).Title;
+
+        internal async Task<RemoteSyncResult> RefreshRemoteAsync(bool silent, bool allLanguages = true)
+        {
+            var result = new RemoteSyncResult();
+            if (!IsBound)
+            {
+                result.Message = "未绑定工坊条目";
+                return result;
+            }
             IsBusy = true;
             BusyText = "正在读取远端…";
             try
             {
-                RemoteItemInfo item = null;
+                var languages = allLanguages
+                    ? UploadMetadata.Languages.ToList()
+                    : new List<string> { Language };
+                var fetched = new Dictionary<string, RemoteItemInfo>(StringComparer.Ordinal);
                 string failure = null;
                 // Connect only now — a read is the first thing that needs the game's AppID.
                 if (settings.UseDirectSteam) steam.TryEnsureReady();
                 if (steam.DirectReady)
                 {
-                    try { item = await steam.QueryAsync(ItemId, Language, CancellationToken.None).ConfigureAwait(true); }
-                    catch (Exception e) { failure = e.Message; }
+                    // Steam queries one language at a time, so read every language in turn.
+                    foreach (var code in languages)
+                    {
+                        try
+                        {
+                            var item = await steam.QueryAsync(ItemId, code, CancellationToken.None).ConfigureAwait(true);
+                            if (item != null) fetched[code] = item;
+                        }
+                        catch (Exception e)
+                        {
+                            failure = e.Message;
+                            StudioLog.Warn("读取远端 " + code + " 失败：" + e.Message);
+                        }
+                    }
                 }
-                if (item == null)
+                if (fetched.Count == 0)
                 {
                     // The public Web API needs no Steamworks session, so a machine without the game
                     // installed (or without Steam running) can still compare against the Workshop.
                     var web = await SteamWeb.FetchAsync(ItemId, settings.Proxy, CancellationToken.None).ConfigureAwait(true);
-                    if (web != null && web.Ok) item = web;
+                    if (web != null && web.Ok) fetched[Language] = web;
                     else failure ??= web?.Error;
                 }
-                if (item == null) throw new InvalidOperationException(failure ?? "无法读取工坊条目");
-                if (item.ConsumerAppId != UploadSession.AppId)
+                if (fetched.Count == 0) throw new InvalidOperationException(failure ?? "无法读取工坊条目");
+                var first = fetched.Values.First();
+                if (first.ConsumerAppId != UploadSession.AppId)
                 {
                     RemoteStatus = "条目不属于《" + settings.ActiveGame.Name + "》";
                     RemoteTone = "error";
-                    return;
+                    result.Message = RemoteStatus;
+                    return result;
                 }
-                freshRemote[Language] = item;
-                RemoteVerified = true;
-                var seen = RemoteSnapshot(Language);
-                var published = Binding.PublishedDescriptions != null &&
-                                Binding.PublishedDescriptions.TryGetValue(Language, out var text) ? text : null;
-                var newer = (seen != null && !TextEquals(item.Description, seen.Description)) ||
-                            (published != null && !TextEquals(item.Description, published));
-                if (newer) remoteNewerLanguages.Add(Language);
-                else remoteNewerLanguages.Remove(Language);
-                RemoteNewer = remoteNewerLanguages.Count > 0;
-                RemoteStatus = newer
-                    ? "远端描述在本地上次同步后有更新"
-                    : "远端与本地记录一致 · " + DateTime.Now.ToString("HH:mm");
-                RemoteTone = newer ? "warn" : "ok";
-                if (!newer)
+
+                if (allLanguages)
                 {
-                    // Nothing changed: remember what we saw so the next launch can compare against it.
-                    if (Studio.Remote == null || Studio.Remote.ItemId != ItemId)
-                        Studio.Remote = new RemoteSnapshot { ItemId = ItemId };
-                    Studio.Remote.ItemId = ItemId;
-                    Studio.Remote.FetchedUtc = DateTime.UtcNow.ToString("O");
-                    Studio.Remote.Visibility = item.Visibility;
-                    Studio.Remote.Tags = item.Tags ?? "";
-                    Studio.Remote.PreviewUrl = item.PreviewUrl ?? "";
-                    Studio.Remote.Meta = true;
-                    var snapshot = Studio.Remote.Language(Language);
-                    snapshot.Title = item.Title ?? "";
-                    snapshot.Description = item.Description ?? "";
-                    await SaveStudioAsync();
+                    freshRemote.Clear();
+                    fallbackRemoteLanguages.Clear();
+                    // Steam falls back to English for languages without a translation; skip those
+                    // so English is never compared against, or written into, another language.
+                    fetched.TryGetValue("english", out var english);
+                    foreach (var pair in fetched)
+                    {
+                        if (pair.Key == "english")
+                        {
+                            freshRemote[pair.Key] = pair.Value;
+                            continue;
+                        }
+                        if (english == null)
+                        {
+                            // Without the English reference a real translation cannot be told apart
+                            // from Steam's English fallback, so do not sync any of them.
+                            continue;
+                        }
+                        if (
+                            TextEquals(pair.Value.Title, english.Title) &&
+                            TextEquals(pair.Value.Description, english.Description))
+                        {
+                            fallbackRemoteLanguages.Add(pair.Key);
+                            continue;
+                        }
+                        freshRemote[pair.Key] = pair.Value;
+                    }
                 }
-                StudioLog.Info("远端读取 " + ItemId + "：" + (newer ? "有更新" : "一致"));
+                else
+                {
+                    var code = Language;
+                    if (fetched.TryGetValue(code, out var item))
+                    {
+                        var trusted = true;
+                        var fallback = false;
+                        if (code != "english" && item.Source == "steam")
+                        {
+                            // The single-language path (publishing) must make the same English
+                            // fallback check as the full refresh; otherwise a missing translation
+                            // looks like an updated remote description.
+                            RemoteItemInfo english = null;
+                            try { english = await steam.QueryAsync(ItemId, "english", CancellationToken.None).ConfigureAwait(true); }
+                            catch (Exception e) { StudioLog.Warn("读取远端 english 对照失败：" + e.Message); }
+                            if (english == null)
+                            {
+                                // Fail closed: without the English reference this text cannot be
+                                // told apart from Steam's fallback, so do not trust it as a translation.
+                                trusted = false;
+                            }
+                            else fallback = TextEquals(item.Title, english.Title) &&
+                                             TextEquals(item.Description, english.Description);
+                        }
+                        if (!trusted)
+                        {
+                            freshRemote.Remove(code);
+                            fallbackRemoteLanguages.Remove(code);
+                        }
+                        else if (fallback)
+                        {
+                            fallbackRemoteLanguages.Add(code);
+                            freshRemote.Remove(code);
+                        }
+                        else
+                        {
+                            fallbackRemoteLanguages.Remove(code);
+                            freshRemote[code] = item;
+                        }
+                    }
+                }
+
+                result.Fetched = fetched.Count;
+                result.SkippedFallback = languages.Count(fallbackRemoteLanguages.Contains);
+                result.FallbackLanguages.AddRange(languages.Where(fallbackRemoteLanguages.Contains));
+
+                foreach (var code in languages)
+                {
+                    if (!freshRemote.TryGetValue(code, out var item))
+                    {
+                        // A language Steam only fills with the English fallback has no translatable
+                        // remote text: an earlier "remote newer" flag for it is no longer valid.
+                        if (fallbackRemoteLanguages.Contains(code)) remoteNewerLanguages.Remove(code);
+                        continue;
+                    }
+                    var (_, localDescription) = LocalText(code);
+                    var seen = RemoteSnapshot(code);
+                    var published = Binding.PublishedDescriptions != null &&
+                                    Binding.PublishedDescriptions.TryGetValue(code, out var text) ? text : null;
+                    // The comparison dialog compares descriptions, so the "remote newer" warning
+                    // uses the same basis: a changed remote description that the local draft does
+                    // not already contain. A title-only difference must not claim a description
+                    // conflict when the diff view would say both sides are identical.
+                    var remoteChanged =
+                        (seen != null && !TextEquals(item.Description, seen.Description)) ||
+                        (published != null && !TextEquals(item.Description, published));
+                    var differsFromDraft = !TextEquals(item.Description, localDescription);
+                    if (remoteChanged && differsFromDraft)
+                    {
+                        remoteNewerLanguages.Add(code);
+                        result.ChangedLanguages.Add(code);
+                    }
+                    else remoteNewerLanguages.Remove(code);
+                }
+                result.Changed = result.ChangedLanguages.Count;
+                // Verification is about the language that is about to be compared or published.
+                RemoteVerified = freshRemote.ContainsKey(Language) || fallbackRemoteLanguages.Contains(Language);
+                RemoteNewer = remoteNewerLanguages.Count > 0;
+                RemoteStatus = RemoteNewer
+                    ? (result.Changed > 1
+                        ? result.Changed + " 种语言的远端文本与本地不同"
+                        : "远端描述与本地不同，请核对或同步远端")
+                    : fallbackRemoteLanguages.Contains(Language)
+                        ? "远端没有当前语言的译文（仅英文回退） · " + DateTime.Now.ToString("HH:mm")
+                        : freshRemote.Count == 0
+                            ? "无法确认远端文本（缺少英文对照）"
+                            : "远端与本地一致 · " + DateTime.Now.ToString("HH:mm");
+                RemoteTone = RemoteNewer ? "warn" : !RemoteVerified ? "warn" : "ok";
+                result.Ok = true;
+                result.Message = RemoteStatus;
+
+                if (Studio.Remote == null || Studio.Remote.ItemId != ItemId)
+                    Studio.Remote = new RemoteSnapshot { ItemId = ItemId };
+                Studio.Remote.ItemId = ItemId;
+                Studio.Remote.FetchedUtc = DateTime.UtcNow.ToString("O");
+                if (!RemoteNewer)
+                {
+                    var source = fetched.TryGetValue(Language, out var current) ? current : first;
+                    Studio.Remote.Visibility = source.Visibility;
+                    Studio.Remote.Tags = source.Tags ?? "";
+                    Studio.Remote.PreviewUrl = source.PreviewUrl ?? "";
+                    Studio.Remote.Meta = true;
+                }
+                // Do not advance the baseline of a language still flagged as newer: otherwise the
+                // next refresh would compare against the new remote text and silently drop the
+                // warning while the local draft still differs.
+                foreach (var pair in freshRemote)
+                {
+                    if (remoteNewerLanguages.Contains(pair.Key)) continue;
+                    var snapshot = Studio.Remote.Language(pair.Key);
+                    snapshot.Title = pair.Value.Title ?? "";
+                    snapshot.Description = pair.Value.Description ?? "";
+                }
+                await SaveStudioAsync();
+                StudioLog.Info("远端读取 " + ItemId + "：" + (RemoteNewer ? result.Changed + " 种语言有更新" : "一致"));
                 RecomputeChanges();
                 RefreshLanguageList();
                 Refreshed?.Invoke();
@@ -1349,6 +1701,9 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
             {
                 RemoteStatus = "远端读取失败：" + e.Message;
                 RemoteTone = "error";
+                result.Ok = false;
+                result.Message = e.Message;
+                RemoteVerified = false;
                 StudioLog.Warn("远端读取失败：" + e.Message);
                 if (!silent) Notice?.Invoke("远端读取失败：" + e.Message, "error");
             }
@@ -1357,6 +1712,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
                 IsBusy = false;
                 BusyText = "";
             }
+            return result;
         }
 
         internal RemoteItemInfo FreshRemote(string language) =>
@@ -1380,41 +1736,207 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
         internal bool HasUploadedText => UploadedSnapshot(Language) != null ||
                                          (Binding?.PublishedDescriptions?.ContainsKey(Language) ?? false);
 
-        internal async Task<bool> LoadRemoteIntoDraftAsync()
+        /// <summary>Languages whose Workshop text differs from the local draft.</summary>
+        internal List<string> RemoteNewerLanguageList =>
+            UploadMetadata.Languages.Where(remoteNewerLanguages.Contains).ToList();
+
+        /// <summary>
+        /// Reads every language from the Workshop and replaces the local draft texts with them.
+        /// Local texts are backed up first; languages Steam only returns as English fallback are skipped.
+        /// </summary>
+        internal async Task<string> LoadRemoteIntoDraftAsync()
         {
-            if (!IsBound) return false;
-            if (!freshRemote.TryGetValue(Language, out var item))
+            if (!IsBound) return "";
+            var missing = UploadMetadata.Languages.Any(code =>
+                !freshRemote.ContainsKey(code) && !fallbackRemoteLanguages.Contains(code));
+            if (missing)
             {
-                try
+                var refresh = await RefreshRemoteAsync(true).ConfigureAwait(true);
+                if (!refresh.Ok && freshRemote.Count == 0)
                 {
-                    item = await steam.QueryAsync(ItemId, Language, CancellationToken.None).ConfigureAwait(true);
-                    freshRemote[Language] = item;
-                }
-                catch (Exception e)
-                {
-                    Notice?.Invoke("读取远端失败：" + e.Message, "error");
-                    return false;
+                    Notice?.Invoke("读取远端失败：" + refresh.Message, "error");
+                    return "";
                 }
             }
-            Draft.Title = item.Title ?? Draft.Title;
-            Draft.Description = item.Description ?? "";
+            if (freshRemote.Count == 0)
+            {
+                var message = fallbackRemoteLanguages.Count > 0
+                    ? "远端只有英文回退文本，没有可同步的译文"
+                    : "远端没有可同步的文本";
+                RemoteStatus = message;
+                RemoteTone = "muted";
+                Notice?.Invoke(message, "warn");
+                return "";
+            }
+
+            // Flush pending local edits first: the XML draft backup is read from the saved
+            // upload.xml, so an autosave timer that has not fired yet would otherwise leave the
+            // newest local text out of the backup even though the notice says it was backed up.
+            if (!await SaveAsync(true).ConfigureAwait(true))
+            {
+                RemoteStatus = "同步远端已取消：本地草稿保存失败";
+                RemoteTone = "error";
+                Notice?.Invoke("同步远端已取消：本地草稿保存失败，请查看状态栏或日志后重试。", "error");
+                return "";
+            }
+
+            var changes = new List<(string Language, string Title, string Description)>();
+            foreach (var code in UploadMetadata.Languages)
+            {
+                if (fallbackRemoteLanguages.Contains(code)) continue;
+                if (!freshRemote.TryGetValue(code, out var item)) continue;
+                var (localTitle, localDescription) = LocalText(code);
+                var title = string.IsNullOrWhiteSpace(item.Title) ? localTitle : item.Title;
+                var description = item.Description ?? "";
+                if (TextEquals(title, localTitle) && TextEquals(description, localDescription)) continue;
+                if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(description)) continue;
+                changes.Add((code, title, description));
+            }
+
+            if (changes.Count == 0)
+            {
+                if (Studio.Remote == null || Studio.Remote.ItemId != ItemId)
+                    Studio.Remote = new RemoteSnapshot { ItemId = ItemId };
+                Studio.Remote.ItemId = ItemId;
+                Studio.Remote.FetchedUtc = DateTime.UtcNow.ToString("O");
+                foreach (var pair in freshRemote)
+                {
+                    var snapshot = Studio.Remote.Language(pair.Key);
+                    snapshot.Title = pair.Value.Title ?? "";
+                    snapshot.Description = pair.Value.Description ?? "";
+                    remoteNewerLanguages.Remove(pair.Key);
+                }
+                foreach (var code in fallbackRemoteLanguages) remoteNewerLanguages.Remove(code);
+                RemoteNewer = remoteNewerLanguages.Count > 0;
+                RemoteVerified = freshRemote.ContainsKey(Language) || fallbackRemoteLanguages.Contains(Language);
+                RemoteStatus = "远端与本地一致 · " + DateTime.Now.ToString("HH:mm");
+                RemoteTone = "ok";
+                await SaveStudioAsync().ConfigureAwait(true);
+                RecomputeChanges();
+                RefreshLanguageList();
+                Refreshed?.Invoke();
+                Notice?.Invoke("远端与本地一致，无需同步", "ok");
+                return "远端与本地一致，无需同步";
+            }
+
+            // Keep a tagged backup of the local texts before replacing them.
+            var backup = await BackupLocalTextsBeforeSyncAsync(changes.Select(c => c.Language).ToList())
+                .ConfigureAwait(true);
+            if (backup.Failed)
+            {
+                // Never overwrite local text when the promised safety copy did not get written.
+                RemoteStatus = "同步远端已取消：本地文案备份失败";
+                RemoteTone = "error";
+                Refreshed?.Invoke();
+                Notice?.Invoke("同步远端已取消：本地文案备份失败（" + backup.Message + "），本地草稿未改变。", "error");
+                return "";
+            }
+            var previous = Draft.Copy();
+            foreach (var change in changes)
+                Draft.SetLocalizedText(change.Language, change.Title, change.Description);
+            if (Draft.LocalizedTexts.TryGetValue(Draft.Language, out var active))
+            {
+                Draft.Title = active.Title;
+                Draft.Description = active.Description;
+            }
             Draft.RememberLanguage();
             PullDraftToProperties();
+            MarkEdited();
+            if (!await SaveAsync(true).ConfigureAwait(true))
+            {
+                // Without a saved draft the synced text would silently be lost on the next launch.
+                // Put the in-memory draft back and keep the old baseline so the warning stays.
+                Draft = previous;
+                PullDraftToProperties();
+                MarkEdited();
+                RemoteStatus = "同步远端失败：草稿保存失败";
+                RemoteTone = "error";
+                RecomputeChanges();
+                RefreshLanguageList();
+                Refreshed?.Invoke();
+                Notice?.Invoke("同步远端失败：草稿保存失败，本地草稿未改变。请查看状态栏或日志后重试。", "error");
+                return "";
+            }
+
             if (Studio.Remote == null || Studio.Remote.ItemId != ItemId)
                 Studio.Remote = new RemoteSnapshot { ItemId = ItemId };
-            var snapshot = Studio.Remote.Language(Language);
-            snapshot.Title = item.Title ?? "";
-            snapshot.Description = item.Description ?? "";
+            Studio.Remote.ItemId = ItemId;
             Studio.Remote.FetchedUtc = DateTime.UtcNow.ToString("O");
-            remoteNewerLanguages.Remove(Language);
+            foreach (var pair in freshRemote)
+            {
+                var snapshot = Studio.Remote.Language(pair.Key);
+                snapshot.Title = pair.Value.Title ?? "";
+                snapshot.Description = pair.Value.Description ?? "";
+                remoteNewerLanguages.Remove(pair.Key);
+            }
+            foreach (var code in fallbackRemoteLanguages) remoteNewerLanguages.Remove(code);
             RemoteNewer = remoteNewerLanguages.Count > 0;
-            RemoteStatus = "已载入远端版本 · " + DateTime.Now.ToString("HH:mm");
+            RemoteVerified = freshRemote.ContainsKey(Language) || fallbackRemoteLanguages.Contains(Language);
+            RemoteStatus = "已同步远端文本 · " + DateTime.Now.ToString("HH:mm");
             RemoteTone = "ok";
-            MarkEdited();
+            try { StudioStore.Save(Mod, Studio); }
+            catch (Exception e) { StudioLog.Warn("保存远端快照失败：" + e.Message); }
+
+            var summary = "已同步远端文本（" + changes.Count + " 种语言：" +
+                          string.Join("、", changes.Select(c => UploadMetadata.LanguageName(c.Language))) + "）";
+            if (backup.Created) summary += " · 已备份本地文案";
+            else if (backup.Duplicate) summary += " · 本地文案此前已备份";
+            else if (!string.IsNullOrEmpty(backup.Message)) summary += " · 本地文案备份：" + backup.Message;
+            if (fallbackRemoteLanguages.Count > 0)
+                summary += " · 跳过 " + fallbackRemoteLanguages.Count + " 种无译文的语言";
+            StudioLog.Info(summary);
             RecomputeChanges();
             RefreshLanguageList();
             Refreshed?.Invoke();
-            return true;
+            Notice?.Invoke(summary, "ok");
+            return summary;
+        }
+
+        private async Task<BackupResult> BackupLocalTextsBeforeSyncAsync(List<string> languages)
+        {
+            if (store is Sts2ProjectStore sts2)
+            {
+                var mod = Mod;
+                var limit = settings.HistoryLimit;
+                var snapshot = Draft.Copy();
+                return await Task.Run(() =>
+                {
+                    var created = new List<BackupResult>();
+                    var duplicates = new List<BackupResult>();
+                    var failures = new List<BackupResult>();
+                    foreach (var language in languages)
+                    {
+                        snapshot.LocalizedTexts.TryGetValue(language, out var value);
+                        var text = value?.Description ?? "";
+                        if (string.IsNullOrEmpty(text)) continue;
+                        var result = sts2.Snapshot(mod, false, language, false, text, limit, null,
+                            BackupKind.Sync, null, value?.Title ?? "");
+                        if (result.Created) created.Add(result);
+                        else if (result.Duplicate) duplicates.Add(result);
+                        else if (!string.IsNullOrEmpty(result.Message)) failures.Add(result);
+                    }
+                    if (failures.Count > 0)
+                        return new BackupResult
+                        {
+                            Failed = true,
+                            Message = "备份失败：" + failures[0].Message +
+                                      (failures.Count > 1 ? "（另有 " + (failures.Count - 1) + " 种语言）" : "")
+                        };
+                    if (created.Count > 0)
+                        return new BackupResult
+                        {
+                            Created = true, Path = created[0].Path,
+                            Message = "已备份 " + created.Count + " 种语言的本地文案"
+                        };
+                    if (duplicates.Count > 0)
+                        return new BackupResult { Duplicate = true, Path = duplicates[0].Path, Message = "本地文案此前已备份" };
+                    return new BackupResult { Message = "本地文案为空，无需备份" };
+                }).ConfigureAwait(true);
+            }
+            var xml = CurrentDraftText();
+            if (string.IsNullOrEmpty(xml)) return new BackupResult { Message = "没有可备份的本地文案" };
+            return await Task.Run(() =>
+                StudioStore.SnapshotDraft(Mod, xml, settings.HistoryLimit, BackupKind.Sync, null)).ConfigureAwait(true);
         }
 
         // ------------------------------------------------------------- languages
@@ -1472,7 +1994,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
             {
                 if ((!RemoteVerified || FreshRemote(Language)?.Source != "steam") && steam.DirectReady)
                 {
-                    try { await RefreshRemoteAsync(true).ConfigureAwait(true); }
+                    try { await RefreshRemoteAsync(true, false).ConfigureAwait(true); }
                     catch { }
                 }
                 if (!RemoteVerified)
@@ -1686,6 +2208,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
                 state.PublishedDescriptions.Clear();
                 state.SeedLocalDescriptions(Draft);
                 selectionOverrides.Clear();
+                ClearRemoteCache();
             }
             state.CreationPending = false;
             store.SaveBinding(Mod, state);
@@ -1711,8 +2234,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
             Studio.Remote = null;
             StudioStore.Save(Mod, Studio);
             selectionOverrides.Clear();
-            remoteNewerLanguages.Clear();
-            RemoteVerified = false;
+            ClearRemoteCache();
             UpdateBindingTexts();
             RecomputeChanges();
             Refreshed?.Invoke();
@@ -1721,15 +2243,19 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
 
         internal void OpenWorkshop()
         {
-            if (ItemId == 0) return;
-            try { Process.Start(new ProcessStartInfo(WorkshopUrl) { UseShellExecute = true }); }
-            catch (Exception e) { Notice?.Invoke("无法打开浏览器：" + e.Message, "error"); }
+            if (ItemId == 0)
+            {
+                Notice?.Invoke("还没有绑定工坊条目", "warn");
+                return;
+            }
+            var error = UrlLauncher.Open(WorkshopUrl);
+            if (error.Length > 0) Notice?.Invoke("无法打开浏览器：" + error, "error");
         }
 
         internal void OpenSts2ReviewPolicy()
         {
-            try { Process.Start(new ProcessStartInfo(WorkshopReview.Sts2PolicyUrl) { UseShellExecute = true }); }
-            catch (Exception e) { Notice?.Invoke("无法打开浏览器：" + e.Message, "error"); }
+            var error = UrlLauncher.Open(WorkshopReview.Sts2PolicyUrl);
+            if (error.Length > 0) Notice?.Invoke("无法打开浏览器：" + error, "error");
         }
 
         internal void OpenFolder()
@@ -1740,5 +2266,15 @@ namespace ProbablyStolenWorkshopUploader.Studio.ViewModels
         }
 
         internal void SetActivePagePublic(string page) => SetActivePage(page);
+
+        /// <summary>Drops everything cached from the previous Workshop item's reads.</summary>
+        private void ClearRemoteCache()
+        {
+            freshRemote.Clear();
+            fallbackRemoteLanguages.Clear();
+            remoteNewerLanguages.Clear();
+            RemoteVerified = false;
+            RemoteNewer = false;
+        }
     }
 }

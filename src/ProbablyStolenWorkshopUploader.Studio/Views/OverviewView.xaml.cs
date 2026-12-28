@@ -16,7 +16,8 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             this.shell = shell;
             this.workspace = workspace;
             DataContext = workspace;
-            workspace.Refreshed += OnRefreshed;
+            // The page instance is reused across tab switches, so re-subscribe whenever it is shown.
+            Loaded += (_, __) => workspace.Refreshed += OnRefreshed;
             Unloaded += (_, __) => workspace.Refreshed -= OnRefreshed;
             UpdateBanners();
         }
@@ -54,13 +55,12 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
 
         private async void OnLoadRemote(object sender, RoutedEventArgs e)
         {
-            if (!await shell.ConfirmAsync("载入远端版本",
-                    "将用远端 " + workspace.ActiveLanguageName + " 的标题与描述替换当前编辑内容。\n\n" +
-                    "本地未保存的改动会保留在草稿历史中，但当前编辑框会被覆盖。",
-                    "载入远端")) return;
+            if (!await shell.ConfirmAsync("同步远端所有文本",
+                    "将用远端所有语言的标题与描述替换本地草稿；无译文的语言会跳过。\n\n" +
+                    "替换前会先备份本地文案，可在「备份管理」中比对或恢复。",
+                    "同步远端文本")) return;
             await workspace.LoadRemoteIntoDraftAsync();
             UpdateBanners();
-            shell.Toast("已载入远端版本", "ok");
         }
 
         private async void OnDiffRemote(object sender, RoutedEventArgs e)

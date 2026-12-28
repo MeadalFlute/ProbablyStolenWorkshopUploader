@@ -22,6 +22,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
         internal string Tags = "";
         internal string PreviewUrl = "";
         internal string Source = "web";
+        internal int Result;
         internal bool? Banned, AcceptedForUse;
         internal string BanReason = "";
     }
@@ -80,6 +81,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             }
             var item = details[0];
             var result = Number(item, "result");
+            info.Result = (int)result;
             if (result != 1)
             {
                 info.Error = result == 9 ? "条目不存在、不可见或无权访问" : "Steam 返回结果 " + result;

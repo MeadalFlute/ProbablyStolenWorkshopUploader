@@ -482,6 +482,8 @@ namespace ProbablyStolenWorkshopUploader.Studio
             Toast(workspace.RemoteNewer ? "远端有更新，请先核对描述" : "远端已同步", workspace.RemoteNewer ? "warn" : "ok");
         }
 
+        private async void OnOpenBackupManager(object sender, RoutedEventArgs e) => await ShowBackupManagerAsync();
+
         private void OnPublish(object sender, RoutedEventArgs e) => ShowPage("publish");
 
         private void OnSettingsClick(object sender, RoutedEventArgs e) => ShowPage("settings");
@@ -564,11 +566,17 @@ namespace ProbablyStolenWorkshopUploader.Studio
 
         private void OnShellKeyDown(object sender, KeyEventArgs e)
         {
+            // An open dialog owns the keyboard: global shortcuts (F5 rescans and rebuilds the
+            // selected Mod, Ctrl+1..6 swap pages behind the overlay, Ctrl+S saves a hidden
+            // workspace) must not run underneath it.
+            if (DialogLayer.Visibility == System.Windows.Visibility.Visible) return;
             var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+            // Ctrl+S is the reflex for many authors; Ctrl+Shift+S (save-as elsewhere) is handled
+            // the same way. Both save the draft and confirm it visibly instead of doing nothing.
             if (ctrl && e.Key == Key.S && workspace != null)
             {
-                _ = workspace.SaveAsync(true);
                 e.Handled = true;
+                _ = SaveFromShortcutAsync();
             }
             else if (ctrl && e.Key == Key.D1) { ShowPage("overview"); e.Handled = true; }
             else if (ctrl && e.Key == Key.D2) { ShowPage("description"); e.Handled = true; }
@@ -577,6 +585,13 @@ namespace ProbablyStolenWorkshopUploader.Studio
             else if (ctrl && e.Key == Key.D5) { ShowPage("tags"); e.Handled = true; }
             else if (ctrl && e.Key == Key.D6) { ShowPage("publish"); e.Handled = true; }
             else if (e.Key == Key.F5) { OnRefreshMods(sender, e); e.Handled = true; }
+        }
+
+        private async Task SaveFromShortcutAsync()
+        {
+            if (workspace?.Mod == null) return;
+            var saved = await workspace.SaveAsync(true);
+            Toast(saved ? "已保存" : "保存失败，请看状态栏提示", saved ? "ok" : "error");
         }
 
         // ------------------------------------------------------------- toasts & dialogs
@@ -606,6 +621,14 @@ namespace ProbablyStolenWorkshopUploader.Studio
             DialogContent.Content = content;
             DialogCard.Width = width;
             DialogLayer.Visibility = System.Windows.Visibility.Visible;
+            // Move keyboard focus off the button that opened the dialog. Otherwise Space/Enter
+            // would activate that still-focused button again and replace the open dialog
+            // (orphaning its TaskCompletionSource). Controls that want focus call Focus() after
+            // calling ShowDialog, as the Markdown editor does.
+            DialogLayer.Focusable = true;
+            var focused = Keyboard.FocusedElement as DependencyObject;
+            if (focused == null || (!ReferenceEquals(focused, DialogLayer) && !DialogLayer.IsAncestorOf(focused)))
+                Keyboard.Focus(DialogLayer);
         }
 
         private void CloseDialog()
@@ -694,6 +717,15 @@ namespace ProbablyStolenWorkshopUploader.Studio
 
         internal Task ShowDiffAsync(string title, string leftLabel, string leftText, string rightLabel, string rightText)
         {
+            // A full diff dialog for two identical texts only showed a faint grey line buried in a
+            // huge empty box, so authors thought the comparison was broken. Show a compact popup
+            // with an explicit close button instead.
+            var lines = Services.DiffEngine.Compute(leftText, rightText);
+            var changed = lines.Any(l => l.Kind == Services.DiffKind.Added || l.Kind == Services.DiffKind.Removed);
+            if (!changed)
+                return ShowMessageAsync("比对结果", "两侧内容完全一致。\n\n" + title + "：" +
+                    leftLabel + " 与 " + rightLabel + " 没有差异。");
+
             var completion = new TaskCompletionSource<bool>();
             var root = new Grid { Margin = new Thickness(22) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

@@ -83,6 +83,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
                         {
                             Id = details.m_nPublishedFileId.m_PublishedFileId, Owner = details.m_ulSteamIDOwner,
                             ConsumerApp = details.m_nConsumerAppID.m_AppId,
+                            Visibility = (int)details.m_eVisibility,
                             Title = language == null ? null : details.m_rgchTitle,
                             Description = language == null ? null : details.m_rgchDescription,
                             Banned = details.m_bBanned,

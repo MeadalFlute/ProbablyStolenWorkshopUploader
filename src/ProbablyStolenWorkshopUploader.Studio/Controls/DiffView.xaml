@@ -1,6 +1,7 @@
 <UserControl x:Class="ProbablyStolenWorkshopUploader.Studio.Controls.DiffView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="clr-namespace:ProbablyStolenWorkshopUploader.Studio.Controls">
     <Border Background="{DynamicResource App.Sunken}" BorderBrush="{DynamicResource App.Border}"
             BorderThickness="1" CornerRadius="10" ClipToBounds="True">
         <Grid>
@@ -78,8 +79,12 @@
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-                <TextBlock x:Name="Empty" Text="两侧内容完全一致" Foreground="{DynamicResource App.TextTertiary}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
+                <StackPanel x:Name="Empty" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                    <ctl:Icon Data="{DynamicResource I.checkCircle}" Size="26" HorizontalAlignment="Center"
+                              Foreground="{DynamicResource App.Success}" />
+                    <TextBlock Text="两侧内容完全一致" Margin="0,10,0,0" FontSize="14" FontWeight="SemiBold"
+                               Foreground="{DynamicResource App.TextSecondary}" HorizontalAlignment="Center" />
+                </StackPanel>
             </Grid>
         </Grid>
     </Border>

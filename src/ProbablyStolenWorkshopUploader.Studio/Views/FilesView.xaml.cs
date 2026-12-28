@@ -19,9 +19,12 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             this.workspace = workspace;
             DataContext = workspace;
             FileList.ItemsSource = workspace.Files;
-            workspace.FilesUpdated += OnFilesUpdated;
-            workspace.Refreshed += OnRefreshed;
-            workspace.PropertyChanged += OnWorkspacePropertyChanged;
+            Loaded += (_, __) =>
+            {
+                workspace.FilesUpdated += OnFilesUpdated;
+                workspace.Refreshed += OnRefreshed;
+                workspace.PropertyChanged += OnWorkspacePropertyChanged;
+            };
             Unloaded += (_, __) =>
             {
                 workspace.FilesUpdated -= OnFilesUpdated;

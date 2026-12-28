@@ -221,6 +221,7 @@ namespace ProbablyStolenWorkshopUploader.Core
         internal uint ConsumerApp;
         internal string Title;
         internal string Description;
+        internal int Visibility = -1;
         internal bool? Banned, AcceptedForUse;
     }
 

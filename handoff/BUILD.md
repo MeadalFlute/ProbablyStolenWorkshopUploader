@@ -25,7 +25,7 @@ dotnet build outdate/src/ProbablyStolenWorkshopUploader/ProbablyStolenWorkshopUp
 三套，都是控制台程序，最后一行是 `N/N passed`，退出码非 0 表示有失败。
 
 ```bash
-dotnet run --project tests/UploaderTests          -c Release   # 71 项：清单、打包、绑定、上传状态机、记录格式
+dotnet run --project tests/UploaderTests          -c Release   # 72 项：清单、打包、绑定、上传状态机、记录格式
 dotnet run --project tests/UploaderInputTests     -c Release   # 10 项：输入适配、撤销历史
 dotnet run --project tests/UploaderRecoveryTests  -c Release   # 10 项：故障恢复与热键
 ```
@@ -49,7 +49,7 @@ dotnet src\ProbablyStolenWorkshopUploader.Studio\bin\Release\net10.0-windows\Pro
 
 ```bash
 dotnet publish src/ProbablyStolenWorkshopUploader.Studio/ProbablyStolenWorkshopUploader.Studio.csproj \
-  -c Release -o out/studio-1.1.6
+  -c Release -o out/studio-1.1.7
 ```
 
 ### 单文件便携版（约 68 MB，双击即用）
@@ -58,20 +58,21 @@ dotnet publish src/ProbablyStolenWorkshopUploader.Studio/ProbablyStolenWorkshopU
 dotnet publish src/ProbablyStolenWorkshopUploader.Studio/ProbablyStolenWorkshopUploader.Studio.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
-  -p:EnableCompressionInSingleFile=true -o out/studio-1.1.6-portable
+  -p:EnableCompressionInSingleFile=true -o out/studio-1.1.7-portable
 ```
 
 ### 出包后必须手动补的文件
 
-编译输出不含说明与截图，每次都要从上一版目录复制过来再改：
+`dotnet publish` 会带上 `Start.cmd` 和 `steam_api64.dll`（见 csproj），但不含给用户的说明与许可，
+每次从上一版目录复制过来再更新：
 
 ```
-README.md            版本号、修了什么
-说明.txt              给最终用户的三段话
-screenshot-*.png     7 张界面截图（overview / description / files / tags / publish / settings / scan-failure）
-Start.cmd            启动脚本（便携版也保留一份）
-steam_api64.dll      必须与 EXE 同目录，由构建复制并与托管 Steamworks.NET 配套
+README.md              给用户的版本说明（版本号、修了什么）
+LICENSE                AGPL-3.0 许可正文
+THIRD-PARTY-NOTICES.md 第三方组件与参考实现声明
 ```
+
+`Start.cmd` 与 `steam_api64.dll` 必须与 EXE 同目录，由构建从程序目录复制，主机需保持 `GameDir` 可读。
 
 截图可以重新生成：
 
@@ -79,6 +80,8 @@ steam_api64.dll      必须与 EXE 同目录，由构建复制并与托管 Steam
 %TEMP%\ProbablyStolenWorkshopUploader.Studio.exe --ui-shot %TEMP%\shot.png --theme dark --page files --wait 800
 # 长表单要滚动才能截到下半部分：
 %TEMP%\ProbablyStolenWorkshopUploader.Studio.exe --ui-shot %TEMP%\shot.png --page settings --scroll 320
+# 弹窗回归：--dialog backup / newbackup / identical / saved
+%TEMP%\ProbablyStolenWorkshopUploader.Studio.exe --ui-shot %TEMP%\shot.png --dialog backup
 ```
 
 扫描出问题时不用开界面：
@@ -86,6 +89,21 @@ steam_api64.dll      必须与 EXE 同目录，由构建复制并与托管 Steam
 ```bash
 %TEMP%\ProbablyStolenWorkshopUploader.Studio.exe --scan "E:\SteamLibrary\steamapps\common\Slay the Spire 2\mods\DiceCore"
 ```
+
+### GitHub Release 资产
+
+发布资产与 `v1.1.6` 的命名约定一致：
+
+```
+WorkshopStudio-1.1.7-win-x64-portable.zip
+WorkshopStudio-1.1.7-win-x64-framework-dependent.zip
+SHA256SUMS.txt
+```
+
+zip 内文件直接位于根目录，不含 `.pdb`、日志或 `data/`；两个包都要带上 `README.md`、`Start.cmd`、
+`steam_api64.dll`、`LICENSE`、`THIRD-PARTY-NOTICES.md`。`SHA256SUMS.txt` 写两个 zip 的小写十六进制
+SHA-256（两空格后接文件名）。上传前把两个 zip 各解压到 `%TEMP%` 的独立目录，分别运行
+`--self-test` 和一次 `--ui-shot` 冒烟。
 
 ---
 
@@ -106,8 +124,8 @@ Steam 初始化按游戏生成自己的 AppID 文件。构建时如果游戏 SDK
 
 ```
 out/
-  studio-1.1.6/            框架依赖版（当前）
-  studio-1.1.6-portable/   单文件便携版（当前）
+  studio-1.1.7/            框架依赖版（当前）
+  studio-1.1.7-portable/   单文件便携版（当前）
 outdate/builds/            历史版本，回滚时才用
 ```
 

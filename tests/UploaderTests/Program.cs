@@ -1009,6 +1009,37 @@ var tests = new List<(string, Action)>
         f.Write("manifest.xml", "<mod><ID>lower.mod</ID><Assemblies><Assembly>Test.dll</Assembly></Assemblies></mod>");
         Check(ProjectStore.ReadMod(f.Mod.Directory).Id == "lower.mod", "Lower-case root rejected");
     }),
+    ("scan descends through intermediate wrapper folders to find a nested mod", () =>
+    {
+        using var f = new Fixture();
+        var payload = Path.Combine(f.Root, "DownloadedMod", "ModName-1.2.3", "ModName");
+        Directory.CreateDirectory(payload);
+        File.WriteAllText(Path.Combine(payload, "manifest.xml"),
+            "<Mod><ID>wrapped.nested.mod</ID><Name>Nested</Name><Assemblies><Assembly>Nested.dll</Assembly></Assemblies></Mod>");
+        File.WriteAllText(Path.Combine(payload, "Nested.dll"), "dummy");
+        // Ignored folders must not produce phantom mods even if they carry a manifest.
+        var ignored = Path.Combine(f.Root, "DownloadedMod", "bin", "Fake");
+        Directory.CreateDirectory(ignored);
+        File.WriteAllText(Path.Combine(ignored, "manifest.xml"),
+            "<Mod><ID>ignored.mod</ID><Assemblies><Assembly>X.dll</Assembly></Assemblies></Mod>");
+        var errors = new List<string>();
+        var found = ProjectStore.Scan(f.Root, errors);
+        Check(found.Count == 2 && found.Any(m => m.Id == "wrapped.nested.mod" &&
+            Path.GetFullPath(m.Directory) == Path.GetFullPath(payload)), "Nested mod missing: " +
+            string.Join(", ", found.Select(m => m.Id)));
+        Check(errors.Count == 0, "Unexpected scan errors: " + string.Join("; ", errors));
+        // A malformed JSON manifest next to its dll is still reported as a broken mod instead
+        // of being skipped without any trace.
+        var broken = Path.Combine(f.Root, "DownloadedMod", "BrokenJsonMod");
+        Directory.CreateDirectory(broken);
+        File.WriteAllText(Path.Combine(broken, "broken.json"), "{ not valid json");
+        File.WriteAllText(Path.Combine(broken, "Broken.dll"), "dummy");
+        var brokenErrors = new List<string>();
+        var foundWithBroken = ProjectStore.Scan(f.Root, brokenErrors);
+        Check(foundWithBroken.Count == 2 && brokenErrors.Count == 1 &&
+              brokenErrors[0].Contains("BrokenJsonMod"), "broken JSON mod silently skipped: " +
+              string.Join("; ", brokenErrors));
+    }),
     ("manifest IDs are trimmed and limited to 64 characters like the game loader", () =>
     {
         using var f = new Fixture();

@@ -101,9 +101,9 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
 
         private async void OnLoadRemote(object sender, RoutedEventArgs e)
         {
-            if (!await shell.ConfirmAsync("载入远端版本",
-                    "将用远端 " + workspace.ActiveLanguageName + " 的标题与描述替换当前编辑内容。\n\n" +
-                    "当前文本会留在草稿历史里，但编辑框会被覆盖。", "载入远端")) return;
+            if (!await shell.ConfirmAsync("同步远端所有文本",
+                    "将用远端所有语言的标题与描述替换本地草稿；无译文的语言会跳过。\n\n" +
+                    "替换前会先备份本地文案，可在「备份管理」中比对或恢复。", "同步远端文本")) return;
             await workspace.LoadRemoteIntoDraftAsync();
             SyncFromWorkspace();
         }
@@ -205,19 +205,8 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
 
         private async void OnHistory(object sender, RoutedEventArgs e)
         {
-            var files = StudioStore.HistoryFiles(workspace.Mod);
-            if (files.Count == 0)
-            {
-                await shell.ShowMessageAsync("还没有历史版本", "每次自动保存都会生成一份快照。");
-                return;
-            }
-            var path = await shell.PickHistoryAsync(files);
-            if (path == null) return;
-            if (await workspace.RestoreHistoryAsync(path))
-            {
-                SyncFromWorkspace();
-                shell.Toast("已恢复历史版本", "ok");
-            }
+            await shell.ShowBackupManagerAsync(openNewBackup: false);
+            SyncFromWorkspace();
         }
     }
 }

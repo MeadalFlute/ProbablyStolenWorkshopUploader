@@ -20,8 +20,11 @@ namespace ProbablyStolenWorkshopUploader.Studio.Views
             this.shell = shell;
             this.workspace = workspace;
             DataContext = workspace;
-            workspace.Refreshed += OnRefreshed;
-            workspace.PropertyChanged += OnPropertyChanged;
+            Loaded += (_, __) =>
+            {
+                workspace.Refreshed += OnRefreshed;
+                workspace.PropertyChanged += OnPropertyChanged;
+            };
             Unloaded += (_, __) =>
             {
                 workspace.Refreshed -= OnRefreshed;

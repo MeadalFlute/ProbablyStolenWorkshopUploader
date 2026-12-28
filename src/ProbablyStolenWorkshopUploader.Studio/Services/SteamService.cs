@@ -165,7 +165,7 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
                 {
                     Ok = true, Id = item.Id, Title = item.Title ?? "", Description = item.Description ?? "",
                     ConsumerAppId = item.ConsumerApp, Creator = item.Owner, Source = "steam",
-                    Banned = item.Banned, AcceptedForUse = item.AcceptedForUse
+                    Visibility = item.Visibility, Banned = item.Banned, AcceptedForUse = item.AcceptedForUse
                 };
             }
             finally

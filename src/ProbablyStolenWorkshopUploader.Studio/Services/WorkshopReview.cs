@@ -138,14 +138,41 @@ namespace ProbablyStolenWorkshopUploader.Studio.Services
             };
         }
 
-        internal static ReviewDisplay SteamStatus(RemoteItemInfo info)
+        internal static ReviewDisplay SteamStatus(RemoteItemInfo info) => SteamStatus(info, null);
+
+        /// <summary>
+        /// Steam does not expose a moderation queue to third-party tools. What it does expose is the
+        /// owner's view (Steamworks: visibility, banned, accepted) and the anonymous Web API view
+        /// (whether the item is actually visible to the public). Comparing the two tells a public
+        /// item that is still hidden — i.e. awaiting review — apart from one that is already live.
+        /// <paramref name="publiclyVisible"/> is null when the anonymous check could not be made.
+        /// </summary>
+        internal static ReviewDisplay SteamStatus(RemoteItemInfo info, bool? publiclyVisible)
         {
+            if (info == null)
+                return new("审核状态未知", "Steam 未返回该条目的信息。");
             if (info.Banned == true)
                 return new("Steam 已标记封禁", "Steam 工坊" +
                     (string.IsNullOrWhiteSpace(info.BanReason) ? " · 未提供封禁说明。" : " · " + info.BanReason));
             if (info.AcceptedForUse == true)
-                return new("Steam 已标记用于游戏", "Steam 工坊 · 开发者采纳标记。最新文件版本的审核状态未知。");
-            return new("审核状态未知", "Steam 未提供此条目的审核进度。可打开工坊页查看是否有审核提示。");
+                return new("Steam 已标记用于游戏", "Steam 工坊 · 开发者采纳标记。");
+            switch (info.Visibility)
+            {
+                case 2:
+                    return new("未公开（私密）", "Steam 工坊 · 条目设为私密，仅自己可见；不会进入公开审核队列。");
+                case 1:
+                    return new("未公开（仅好友）", "Steam 工坊 · 条目仅好友可见；如需公开审核，请在工坊页改为公开。");
+                case 3:
+                    return new("未列出", "Steam 工坊 · 条目未公开列出，仅持有链接可访问。");
+                case 0:
+                    if (publiclyVisible == false)
+                        return new("审核中", "Steam 工坊 · 条目已设为公开，但 Steam 尚未对外显示，可能仍在审核中。通常数小时内完成，可稍后再查。");
+                    if (publiclyVisible == true)
+                        return new("已公开", "Steam 工坊 · 条目已对外可见，未收到封禁标记。");
+                    return new("已设为公开", "Steam 工坊 · 条目已设为公开；当前无法连接 Steam 公开接口，未能核对是否已对外显示。");
+                default:
+                    return new("审核状态未知", "Steam 未提供此条目的审核进度。可打开工坊页查看是否有审核提示。");
+            }
         }
     }
 }

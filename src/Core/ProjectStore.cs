@@ -169,20 +169,86 @@ namespace ProbablyStolenWorkshopUploader.Core
             return warnings;
         }
 
+        // Mods are often wrapped in an extra folder (for example ModName\ModName-1.2.3\manifest.xml
+        // after extracting an archive, or a download folder with a version suffix). Keep looking
+        // inside such wrapper folders instead of checking only the first level.
+        private const int MaxScanDepth = 5;
+        private static readonly HashSet<string> ScanIgnoredDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            RecordFolder, ".sts2-workshop-uploader", ".git", ".github", ".vs", ".idea", "bin", "obj", "node_modules"
+        };
+
         internal static List<LocalMod> Scan(string root, List<string> errors)
         {
             var found = new List<LocalMod>();
             if (!FsDirectory.Exists(root)) return found;
             CheckAncestors(root);
             foreach (var directory in FsDirectory.GetDirectories(root).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
-            {
-                var hasXml = File.Exists(Path.Combine(directory, "manifest.xml"));
-                var hasJson = FsDirectory.GetFiles(directory, "*.json").Length > 0;
-                if (!hasXml && !hasJson) continue;
-                try { found.Add(ReadMod(directory)); }
-                catch (Exception e) { errors.Add(Path.GetFileName(directory) + ": " + e.Message); }
-            }
+                ScanDirectory(directory, errors, found, 1);
             return found;
+        }
+
+        private static void ScanDirectory(string directory, List<string> errors, List<LocalMod> found, int depth)
+        {
+            try { RejectLink(directory); }
+            catch (Exception e)
+            {
+                errors.Add(Path.GetFileName(directory) + ": " + e.Message);
+                return;
+            }
+
+            var hasManifest = File.Exists(Path.Combine(directory, "manifest.xml"));
+            var hasJson = false;
+            if (!hasManifest)
+            {
+                try { hasJson = FsDirectory.GetFiles(directory, "*.json").Length > 0; }
+                catch (Exception) { hasJson = false; }
+            }
+            if (hasManifest || hasJson)
+            {
+                try
+                {
+                    found.Add(ReadMod(directory));
+                    // A recognised mod owns everything below it: nested folders are mod content,
+                    // not separate mods, so do not walk into them.
+                    return;
+                }
+                catch (Exception e)
+                {
+                    if (hasManifest)
+                    {
+                        // A broken manifest.xml still marks an intended mod root; report it and
+                        // do not treat its content folders as more mods.
+                        errors.Add(Path.GetFileName(directory) + ": " + e.Message);
+                        return;
+                    }
+                    // Loose JSON files are common in wrapper folders; keep looking deeper. But a
+                    // directory that also carries a dll/pck looks like an STS2-style mod whose JSON
+                    // manifest is broken: say so instead of making it vanish without a trace.
+                    try
+                    {
+                        if (FsDirectory.GetFiles(directory, "*.dll").Length > 0 ||
+                            FsDirectory.GetFiles(directory, "*.pck").Length > 0)
+                            errors.Add(Path.GetFileName(directory) + ": JSON 清单无法识别（需要含 id 或 name）。");
+                    }
+                    catch (Exception) { }
+                }
+            }
+
+            if (depth >= MaxScanDepth) return;
+            string[] children;
+            try { children = FsDirectory.GetDirectories(directory); }
+            catch (Exception e)
+            {
+                errors.Add(Path.GetFileName(directory) + ": " + e.Message);
+                return;
+            }
+            foreach (var child in children.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(child);
+                if (name.StartsWith(".") || ScanIgnoredDirectories.Contains(name)) continue;
+                ScanDirectory(child, errors, found, depth + 1);
+            }
         }
 
 #if DESKTOP

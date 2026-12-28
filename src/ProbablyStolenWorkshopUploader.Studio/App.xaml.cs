@@ -78,9 +78,10 @@ namespace ProbablyStolenWorkshopUploader.Studio
                 if (int.TryParse(Option(e.Args, "--wait"), out var parsed) && parsed > 0) wait = parsed;
                 var scroll = 0.0;
                 if (double.TryParse(Option(e.Args, "--scroll"), out var scrolled) && scrolled > 0) scroll = scrolled;
+                var dialog = Option(e.Args, "--dialog");
                 try
                 {
-                    await RunScreenshot(path, theme, page, wait, scroll);
+                    await RunScreenshot(path, theme, page, wait, scroll, dialog);
                 }
                 catch (Exception ex)
                 {
@@ -243,7 +244,8 @@ namespace ProbablyStolenWorkshopUploader.Studio
             return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
         }
 
-        private static async Task RunScreenshot(string path, string theme, string page, int extraWait, double scroll = 0)
+        private static async Task RunScreenshot(string path, string theme, string page, int extraWait,
+            double scroll = 0, string dialog = null)
         {
             ShellWindow.ScreenshotMode = true;
             ShellWindow.LiveSteam = Environment.GetCommandLineArgs().Contains("--steam");
@@ -261,6 +263,16 @@ namespace ProbablyStolenWorkshopUploader.Studio
             window.Navigate(page);
             await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(ShellWindow.LiveSteam ? 4500 : 900);
+            if (dialog == "backup" || dialog == "newbackup")
+                _ = window.ShowBackupManagerAsync(openNewBackup: dialog == "newbackup").ContinueWith(t =>
+                {
+                    if (t.Exception != null) Console.WriteLine("backup dialog failed: " + t.Exception);
+                }, TaskScheduler.Default);
+            else if (dialog == "identical")
+                _ = window.ShowDiffAsync("本地与远端描述", "本地 · 简体中文", "两侧相同的描述",
+                    "远端 · 简体中文", "两侧相同的描述");
+            else if (dialog == "saved") window.Toast("已保存", "ok");
+            if (dialog != null) await Task.Delay(500);
             if (scroll > 0)
             {
                 window.ScrollPage(scroll);

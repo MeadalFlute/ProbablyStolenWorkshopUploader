@@ -259,8 +259,15 @@
                                                    Foreground="{DynamicResource App.Accent}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Border>
+                                <Button x:Name="BackupManagerButton" Style="{StaticResource Button.Secondary}" Height="34"
+                                        Padding="12,0" Click="OnOpenBackupManager" ToolTip="搜索、筛选、比对与恢复备份">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ctl:Icon Data="{StaticResource I.history}" Size="14" />
+                                        <TextBlock Text="备份管理" Margin="7,0,0,0" />
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="SyncButton" Style="{StaticResource Button.Secondary}" Height="34"
-                                        Padding="14,0" Click="OnSyncRemote" ToolTip="从 Steam 读取远端标题与描述">
+                                        Padding="14,0" Margin="8,0,0,0" Click="OnSyncRemote" ToolTip="从 Steam 读取远端标题与描述">
                                     <StackPanel Orientation="Horizontal">
                                         <ctl:Icon Data="{StaticResource I.download}" Size="14" />
                                         <TextBlock Text="同步远端" Margin="7,0,0,0" />
